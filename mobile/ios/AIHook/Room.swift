@@ -9,7 +9,22 @@ struct Line: Identifiable {
 
 @MainActor
 final class Room: ObservableObject {
-    @Published var name = UIDevice.current.userInterfaceIdiom == .pad ? "我的 iPad" : "我的 iPhone"
+    @Published private(set) var language = AppLanguage.system.resolved()
+    @Published private var customName: String?
+    var name: String {
+        get { customName ?? language(UIDevice.current.userInterfaceIdiom == .pad ? "我的 iPad" : "我的 iPhone") }
+        set { customName = newValue }
+    }
+
+    func setLanguage(_ value: AppLanguage) {
+        let resolved = value.resolved()
+        guard language != resolved else { return }
+        // Keep the editable draft, but release the recognizer for the old locale.
+        dictation.cancel()
+        speech.stopSpeaking(at: .immediate)
+        language = resolved
+    }
+
     @Published var candidate: Endpoint? { didSet { verified = false; pin = "" } }
     @Published var pin = ""
     @Published var verified = false
@@ -132,7 +147,7 @@ final class Room: ObservableObject {
             if readAloud {
                 speech.stopSpeaking(at: .immediate)
                 let utterance = AVSpeechUtterance(string: text)
-                utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN")
+                utterance.voice = AVSpeechSynthesisVoice(language: language.speechID)
                 speech.speak(utterance)
             }
         case "ended":
@@ -197,7 +212,7 @@ final class Room: ObservableObject {
         speech.stopSpeaking(at: .immediate)
         notice = ""
         let prefix = question
-        dictation.start { [weak self] text in
+        dictation.start(language: language) { [weak self] text in
             self?.question = prefix + text
         } report: { [weak self] reason in
             self?.notice = reason

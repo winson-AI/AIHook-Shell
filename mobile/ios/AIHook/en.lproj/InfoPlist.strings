@@ -1,0 +1,4 @@
+"NSLocalNetworkUsageDescription" = "Find AIHook hosts and call invited devices on the same Wi-Fi network.";
+"NSMicrophoneUsageDescription" = "Send your voice in device calls or create a draft when you tap Voice input.";
+"NSSpeechRecognitionUsageDescription" = "Transcribe speech on this device. Review and send the text yourself.";
+"NSCameraUsageDescription" = "Scan the AIHook invitation QR code on your computer.";

@@ -36,6 +36,20 @@
                ReferencedContainer = "container:AIHook.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "NO"
+            buildForProfiling = "NO"
+            buildForArchiving = "NO"
+            buildForAnalyzing = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "DCB91BC0315EC8E73A4C94CC"
+               BuildableName = "AIHookUITests.xctest"
+               BlueprintName = "AIHookUITests"
+               ReferencedContainer = "container:AIHook.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction
@@ -62,6 +76,17 @@
                BlueprintIdentifier = "B2293A75E8FA5BAF2A3FA6DA"
                BuildableName = "AIHookTests.xctest"
                BlueprintName = "AIHookTests"
+               ReferencedContainer = "container:AIHook.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "DCB91BC0315EC8E73A4C94CC"
+               BuildableName = "AIHookUITests.xctest"
+               BlueprintName = "AIHookUITests"
                ReferencedContainer = "container:AIHook.xcodeproj">
             </BuildableReference>
          </TestableReference>

@@ -7,10 +7,10 @@
         <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
         <intent><action android:name="android.speech.RecognitionService"/></intent>
     </queries>
-    <application android:label="AIHook 附近" android:icon="@drawable/icon" android:theme="@style/AppTheme"
+    <application android:label="@string/app_name" android:localeConfig="@xml/locales_config" android:icon="@drawable/icon" android:theme="@style/AppTheme"
         android:allowBackup="false" android:usesCleartextTraffic="false">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|locale|layoutDirection"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

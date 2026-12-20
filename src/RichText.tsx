@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 import Markdown from 'react-markdown'
 import gfm from 'remark-gfm'
 export default function Rich({ text }: { text: string }) {
@@ -6,7 +7,11 @@ export default function Rich({ text }: { text: string }) {
       <Markdown
         remarkPlugins={[gfm]}
         components={{
-          img: ({ alt }) => <span>[图片 {alt}]</span>,
+          img: ({ alt }) => (
+            <span>
+              {tr('[图片', '[Image')} {alt}]
+            </span>
+          ),
           a: ({ href, children }) =>
             /^https?:\/\//.test(href || '') ? (
               <a href={href} target="_blank" rel="noreferrer">

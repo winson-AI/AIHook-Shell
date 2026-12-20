@@ -295,7 +295,9 @@ function companionPage(nonce) {
 <style nonce="${nonce}">
 *{box-sizing:border-box}body{margin:0;color:#f4f4ff;background:radial-gradient(110% 60% at 82% 7%,#241d47 0%,transparent 75%),#0d0d19;min-height:100vh;font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif}
 main{max-width:560px;margin:auto;padding:calc(24px + env(safe-area-inset-top)) 20px calc(28px + env(safe-area-inset-bottom))}
-header,.row,label{display:flex;align-items:center;justify-content:space-between;gap:8px}header{margin-bottom:28px}
+header,.row,label{display:flex;align-items:center;justify-content:space-between;gap:8px}header{margin-bottom:28px;flex-wrap:wrap}
+select{font:inherit;font-size:13px;border:1px solid #524a75;border-radius:12px;padding:7px 9px;min-height:38px;color:#e1ddff;background:#251e43;color-scheme:dark;max-width:100%}
+select:focus-visible{outline:2px solid #9c8afb}header .row{flex-wrap:wrap;gap:12px}
 .brand{display:flex;align-items:center;gap:8px;font-size:22px;font-weight:710;letter-spacing:-.7px}
 #live{color:#b7afde;font-size:13px;display:flex;align-items:center;gap:8px}#live:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 12px currentColor}
 #live.ok{color:#62e0c7}
@@ -321,19 +323,20 @@ textarea{width:100%;resize:vertical;display:block;font:inherit;padding:12px 14px
 textarea::placeholder{color:#9390aa}textarea:focus{outline:2px solid #9c8afb}
 button{border:0;border-radius:12px;color:white;background:#6953df;padding:10px 16px;min-height:44px;font:inherit;font-weight:600;flex-shrink:0}
 button:disabled{opacity:.5}button:enabled:active{background:#5840c9}
-#notice{font-size:13px;color:#a9dedb}form .row{margin-top:12px}
+form label,form .row{flex-wrap:wrap}#notice{font-size:13px;color:#a9dedb}form .row{margin-top:12px}
 footer{text-align:center;color:#9c99b5;font-size:12px;margin-top:28px;font-variant-numeric:tabular-nums}
 @media(max-width:300px){main{padding:12px}header{margin-bottom:14px}.brand{font-size:16px}.brand svg{width:22px}section{padding:12px;border-radius:16px}h1{font-size:17px;margin-bottom:10px}strong{font-size:32px}.flower{opacity:.34}#live{font-size:11px}label,.row{flex-wrap:wrap}button{width:100%}}
 </style></head><body><main>
-<header><div class="brand"><svg width="34" height="34" viewBox="-72 -72 144 144" fill="none" stroke-width="7" aria-hidden="true">${petals}</svg>AIHook</div><span id="live" role="status">正在连接</span></header>
+<header><div class="brand"><svg width="34" height="34" viewBox="-72 -72 144 144" fill="none" stroke-width="7" aria-hidden="true">${petals}</svg>AIHook</div><div class="row"><span id="live" role="status"></span>
+<select id="language" aria-label="语言"><option value="system">跟随系统</option><option value="zh" lang="zh-CN">简体中文</option><option value="en" lang="en">English</option></select></div></header>
 <section>
 <svg class="flower" viewBox="-72 -72 144 144" aria-hidden="true" fill="none" stroke-width=".8">${petals}<g transform="rotate(15) scale(.64)">${petals}</g></svg>
 <div id="state">任务进度</div><h1 id="title">等待同步</h1>
 <strong id="percent">—</strong><div id="stage">正在读取进度</div>
 <progress id="bar" value="0" max="100" aria-label="任务进度"></progress>
 </section>
-<h2>最新动态</h2><ol id="events"><li>暂无动态</li></ol>
-<form hidden><label for="message">给桌面端留言 <small>最多 280 字</small></label>
+<h2 id="activity">最新动态</h2><ol id="events"><li>暂无动态</li></ol>
+<form hidden><label for="message"><span id="comment">给桌面端留言</span> <small id="limit">最多 280 字</small></label>
 <textarea id="message" maxlength="280" rows="2" placeholder="补充建议，或提醒需要复核的地方" required></textarea>
 <div class="row"><span id="notice" role="status"></span><button type="submit" disabled>发送留言 ↗</button></div></form>
 <footer id="time"></footer>
@@ -344,49 +347,100 @@ const client=Array.from(crypto.getRandomValues(new Uint8Array(8)), x=>x.toString
 const token=location.hash.slice(1)
 const headers={ Authorization:'Bearer '+token,'X-Client':client }
 const form=document.querySelector('form'), button=document.querySelector('button')
-const statuses={idle:'等待任务',running:'协作中',completed:'已完成',needs_review:'待复核',failed:'执行失败',cancelled:'已停止',queued:'排队中'}
-const stages={brief:'任务拆解',brainstorm:'独立提案',debate:'交叉讨论',audit:'交叉审计',revise:'修改方案',synthesis:'汇总方案',complete:'最终结果'}
-let expires=0, online=false, sending=false
-function connection(label,ok){
-  online=ok
-  el('live').textContent=label
-  el('live').className=ok?'ok':''
-  button.disabled=!ok||sending
+const picker=el('language'), languageKey='aihook.language'
+function stored(){
+  try{
+    const value=localStorage.getItem(languageKey)
+    if(value==='zh'||value==='en')return value
+  }catch{}
+  return 'system'
+}
+picker.value=stored()
+let english=false, expires=0, online=false, sending=false, snapshot=null
+let connectionKey='connecting', noticeKey=''
+const tr=(zh,en)=>english?en:zh
+const statuses={idle:['等待任务','Waiting for a task'],running:['协作中','In progress'],completed:['已完成','Completed'],needs_review:['待复核','Needs review'],failed:['执行失败','Failed'],cancelled:['已停止','Stopped'],queued:['排队中','Queued']}
+const stages={brief:['任务拆解','Task breakdown'],brainstorm:['独立提案','Independent proposals'],debate:['交叉讨论','Cross-review'],audit:['交叉审计','Peer audit'],revise:['修改方案','Revision'],synthesis:['汇总方案','Synthesis'],complete:['最终结果','Final result']}
+const connections={connecting:['正在连接','Connecting'],connected:['已连接','Connected'],retry:['正在重连','Reconnecting'],ended:['已断开','Disconnected']}
+const notices={sending:['正在发送…','Sending…'],limit:['请稍等两秒再发送','Wait two seconds before sending again.'],sent:['留言已发送','Message sent'],failed:['发送失败，请检查连接','Could not send. Check your connection.']}
+const lookup=(table,key,fallback='')=>Object.hasOwn(table,key)?tr(...table[key]):fallback
+// Only the exact stage + verdict combinations emitted by the desktop are localizable.
+const events=new Map()
+for(const [zh,en] of [
+  ['开始协作','Collaboration started'],['独立提案','Independent proposal'],['交叉讨论','Cross-review'],
+  ['审计','Audit'],['修订提案','Proposal revision'],['合并方案','Synthesis'],['汇总完成','Summary complete']
+]){
+  events.set(zh,en)
+  events.set(zh+'通过',en+' · Passed')
+  events.set(zh+'需修订',en+' · Needs revision')
+}
+function connection(key){
+  connectionKey=key
+  online=key==='connected'
+  el('live').textContent=lookup(connections,key)
+  el('live').className=online?'ok':''
+  button.disabled=!online||sending
+}
+function notice(key){
+  noticeKey=key
+  el('notice').textContent=lookup(notices,key)
 }
 function ended(){
-  connection('已断开',false)
-  el('time').textContent='请从桌面端重新配对'
-  el('title').textContent='共享已结束'
-  el('stage').textContent='等待新连接'
-  el('percent').textContent='—'
-  el('bar').value=0
-  el('state').textContent='任务进度'
-  el('events').replaceChildren()
-  form.hidden=true
+  snapshot=null
+  connection('ended')
+  paint()
 }
-function render(data){
-  expires=Date.now()+data.remaining
-  connection('已连接',true)
-  el('title').textContent=data.title||'等待桌面端创建任务'
-  el('state').textContent=(data.mode==='demo'?'演示 · ':'')+(statuses[data.status]||'任务进度')
-  el('stage').textContent=stages[data.stage]||'等待开始'
-  el('percent').textContent=data.progress+'%'
-  el('bar').value=data.progress
-  const rows=data.events.reverse().map(event=>{
+function paint(){
+  const data=snapshot, done=connectionKey==='ended'
+  const progress=tr('任务进度','Task progress')
+  el('title').textContent=done?tr('共享已结束','Sharing ended'):data?data.title||tr('等待桌面端创建任务','Waiting for a desktop task'):tr('等待同步','Waiting to sync')
+  el('state').textContent=data?(data.mode==='demo'?tr('演示 · ','Demo · '):'')+lookup(statuses,data.status,progress):progress
+  el('stage').textContent=done?tr('等待新连接','Waiting for a new connection'):data?lookup(stages,data.stage,tr('等待开始','Waiting to start')):tr('正在读取进度','Loading progress')
+  el('percent').textContent=data?data.progress+'%':'—'
+  el('bar').value=data?data.progress:0
+  const rows=(data?data.events.slice().reverse():[]).map(event=>{
     const row=document.createElement('li'), name=document.createElement('b')
     name.textContent=event.agent||'AIHook'
-    row.append(name,event.text)
+    row.append(name,english&&events.has(event.text)?events.get(event.text):event.text)
     return row
   })
-  if(!rows.length){
+  if(!rows.length&&!done){
     const row=document.createElement('li')
-    row.textContent='暂无动态'
+    row.textContent=tr('暂无动态','No activity yet')
     rows.push(row)
   }
   el('events').replaceChildren(...rows)
-  form.hidden=!data.canComment
-  el('time').textContent='本次共享剩余约 '+Math.ceil(data.remaining/60000)+' 分钟'
+  form.hidden=!data||!data.canComment
+  const minutes=Math.max(0,Math.ceil((expires-Date.now())/60000))
+  el('time').textContent=done?tr('请从桌面端重新配对','Pair again from the desktop')
+    :connectionKey==='retry'?tr('连接中断，当前显示上次同步的数据','Connection lost. Showing the last synced data.')
+    :data?tr('本次共享剩余约 '+minutes+' 分钟','About '+minutes+(minutes===1?' minute':' minutes')+' left to share'):''
 }
+function localize(){
+  english=picker.value==='system'?!/^zh(?:[-_]|$)/i.test(navigator.language):picker.value==='en'
+  document.documentElement.lang=tr('zh-CN','en-US')
+  document.title='AIHook · '+tr('任务进度','Task progress')
+  picker.setAttribute('aria-label',tr('语言','Language'))
+  picker.options[0].textContent=tr('跟随系统','System')
+  el('bar').setAttribute('aria-label',tr('任务进度','Task progress'))
+  el('activity').textContent=tr('最新动态','Latest activity')
+  el('comment').textContent=tr('给桌面端留言','Message the desktop')
+  el('limit').textContent=tr('最多 280 字','Up to 280 characters')
+  el('message').placeholder=tr('补充建议，或提醒需要复核的地方','Add a suggestion or flag something for review')
+  button.textContent=tr('发送留言 ↗','Send message ↗')
+  connection(connectionKey)
+  notice(noticeKey)
+  paint()
+}
+picker.onchange=()=>{
+  try{localStorage.setItem(languageKey,picker.value)}catch{}
+  localize()
+}
+window.addEventListener('languagechange',()=>{if(picker.value==='system')localize()})
+window.addEventListener('storage',event=>{
+  if(event.key===languageKey||event.key===null){picker.value=stored();localize()}
+})
+localize()
 async function request(url,options){
   const controller=new AbortController()
   const timeout=setTimeout(()=>controller.abort(),6000)
@@ -399,11 +453,14 @@ async function poll(){
     const response=await request('/snapshot',{headers})
     if(response.status===401||response.status===403)return ended()
     if(!response.ok)throw new Error()
-    render(await response.json())
+    snapshot=await response.json()
+    expires=Date.now()+snapshot.remaining
+    connection('connected')
+    paint()
   }catch{
-    connection('正在重连',false)
-    el('time').textContent='连接中断，当前显示上次同步的数据'
+    connection('retry')
     expires=Math.min(expires||Infinity,Date.now()+30000)
+    paint()
   }
   setTimeout(poll,2400)
 }
@@ -413,14 +470,14 @@ form.onsubmit=async event=>{
   if(!online||sending||!text)return
   sending=true
   button.disabled=true
-  el('notice').textContent='正在发送…'
+  notice('sending')
   try{
     const response=await request('/feedback',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({text})})
-    if(response.status===429){el('notice').textContent='请稍等两秒再发送';return}
+    if(response.status===429){notice('limit');return}
     if(!response.ok)throw new Error()
     if(el('message').value.trim()===text)el('message').value=''
-    el('notice').textContent='留言已发送'
-  }catch{el('notice').textContent='发送失败，请检查连接'}
+    notice('sent')
+  }catch{notice('failed')}
   finally{sending=false;button.disabled=!online}
 }
 poll()

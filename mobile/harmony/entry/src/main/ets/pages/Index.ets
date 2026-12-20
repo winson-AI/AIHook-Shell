@@ -1,4 +1,7 @@
 import { abilityAccessCtrl, common } from '@kit.AbilityKit'
+import { preferences } from '@kit.ArkData'
+import { i18n } from '@kit.LocalizationKit'
+import { frameCounts, joinNotice, label, languageFor, statusText } from '../nearby/Language'
 import { audio } from '@kit.AudioKit'
 import { window } from '@kit.ArkUI'
 import { Discovery, Invite, parseInvite } from '../nearby/Discovery'
@@ -46,7 +49,11 @@ function wide() {
 struct Index {
   @StorageLink('inviteURI') @Watch('onLink') uri: string = ''
   @StorageLink('inBackground') @Watch('onAppState') appInBackground: boolean = false
-  @State alias: string = '鸿蒙手机'
+  @StorageLink('systemLanguage') @Watch('applyLanguage') systemLanguage: string = i18n.System.getSystemLanguage()
+  @State mode: string = 'system'
+  @State locale: string = 'en-US'
+  @State alias: string = ''
+  private aliasEdited: boolean = false
   @State raw: string = ''
   @State pin: string = ''
   @State view: string = 'home'
@@ -62,7 +69,8 @@ struct Index {
   @State phase: string = ''
   @State muted: boolean = false
   @State duration: string = '00:00'
-  @State frames: string = ''
+  @State sentFrames: number = -1
+  @State playedFrames: number = 0
   @State draft: string = ''
   @State messages: Exchange[] = []
   @State waiting: boolean = false
@@ -78,7 +86,37 @@ struct Index {
   private watch: number = -1
   private tick: number = -1
 
+  private applyLanguage(): void {
+    const locale = languageFor(this.mode, this.systemLanguage)
+    if (locale !== this.locale) {
+      // Retire the old speech engines without hanging up or losing the draft.
+      this.speech.cancel()
+      this.speech.silence()
+      this.question.silence()
+      this.locale = locale
+    }
+    if (!this.aliasEdited && !this.link) this.alias = label(locale, '鸿蒙手机')
+  }
+  private chooseLanguage(mode: string): void {
+    this.mode = mode
+    this.applyLanguage()
+    try {
+      const settings = preferences.getPreferencesSync(this.ctx(), { name: 'aihook' })
+      settings.putSync('language', mode)
+      settings.flushSync()
+    } catch (_) {
+      this.error = '无法保存语言偏好，下次启动时请重新选择。'
+    }
+    // System resources such as permission reasons can refresh on the next launch.
+    try { i18n.System.setAppPreferredLanguage(mode === 'system' ? 'default' : mode) } catch (_) {}
+  }
   aboutToAppear(): void {
+    try {
+      const settings = preferences.getPreferencesSync(this.ctx(), { name: 'aihook' })
+      const saved = settings.getSync('language', 'system')
+      if (saved === 'zh-CN' || saved === 'en-US') this.mode = saved as string
+    } catch (_) {}
+    this.applyLanguage()
     this.onLink()
     this.ctx().resourceManager.getRawFileList('').then((files: string[]) => {
       this.hasSample = files.includes('question.pcm')
@@ -251,6 +289,7 @@ struct Index {
     this.pin = ''
     if (!retry) this.room = undefined
     this.view = retry ? 'verify' : 'home'
+    if (!this.aliasEdited) this.alias = label(this.locale, '鸿蒙手机')
   }
   private dial(user: Peer): void {
     if (this.phase || !this.link) return
@@ -284,7 +323,8 @@ struct Index {
     this.messages = []
     this.muted = this.waiting = this.speaking = this.listening = false
     this.duration = '00:00'
-    this.frames = ''
+    this.sentFrames = -1
+    this.playedFrames = 0
   }
   private async permission(): Promise<boolean> {
     try {
@@ -300,7 +340,8 @@ struct Index {
     this.tick = setInterval(() => {
       const elapsed = Math.floor((Date.now() - then) / 1000)
       this.duration = Math.floor(elapsed / 60).toString().padStart(2, '0') + ':' + (elapsed % 60).toString().padStart(2, '0')
-      this.frames = '发送 ' + this.voice.sentFrames + ' 帧   ·   播放 ' + this.voice.playedFrames + ' 帧'
+      this.sentFrames = this.voice.sentFrames
+      this.playedFrames = this.voice.playedFrames
     }, 1000)
     await this.voice.start((data: ArrayBuffer) => {
       if (turn === this.sequence && !this.muted) this.link?.send(data)
@@ -340,7 +381,7 @@ struct Index {
     if (!allowed) { this.error = '请允许麦克风权限，或直接输入问题。'; return }
     this.listening = true
     if (test) this.info = test === 'file' ? '正在离线识别测试音频，请核对后发送。' : '请保持安静，手机将朗读问题并用麦克风听写。'
-    await this.speech.listen((words: string) => {
+    await this.speech.listen(this.locale, (words: string) => {
       if (turn === this.sequence) this.draft = words.slice(0,1200)
     }, (reason: string) => { this.error = reason }, () => {
       this.listening = false
@@ -350,7 +391,7 @@ struct Index {
       if (test !== 'speaker') return
       setTimeout(() => {
         if (this.listening && turn === this.sequence) {
-          this.question.speak('十七加二十八等于多少？', (message: string) => { this.error = message }, () => {})
+          this.question.speak(this.locale, label(this.locale, '十七加二十八等于多少？'), (message: string) => { this.error = message }, () => {})
         }
       }, 700)
     })
@@ -359,7 +400,7 @@ struct Index {
     this.speech.silence()
     this.info = ''
     this.speaking = true
-    this.speech.speak(text,(reason: string) => { this.error = reason }, () => { this.speaking = false },
+    this.speech.speak(this.locale, text,(reason: string) => { this.error = reason }, () => { this.speaking = false },
       () => {
         this.info = this.mediaMuted() ? '已完成语音合成。媒体已静音，可调高音量后点「朗读回答」。' : '已在本机朗读回答'
       })
@@ -377,10 +418,20 @@ struct Index {
   }
 
   @Builder
+  languageButton(value: string, title: string) {
+    Button(label(this.locale, title)).type(ButtonType.Normal).borderRadius(12).layoutWeight(1).height(40)
+      .fontSize(14).fontWeight(FontWeight.Medium)
+      .backgroundColor(this.mode === value ? accent : Color.Transparent)
+      .fontColor(this.mode === value ? '#1A1231' : ink)
+      .id('language-' + value).accessibilitySelected(this.mode === value)
+      .onClick(() => this.chooseLanguage(value))
+  }
+
+  @Builder
   titleLine(title: string, sub: string) {
     Column({space:6}) {
-      Text(title).fontSize(27).fontWeight(FontWeight.Bold).fontColor(ink).maxLines(2)
-      Text(sub).fontSize(14).fontColor(soft).lineHeight(21)
+      Text(title === '智能体' && this.peer ? this.peer.name : label(this.locale, title)).fontSize(27).fontWeight(FontWeight.Bold).fontColor(ink).maxLines(2)
+      Text(label(this.locale, sub)).fontSize(14).fontColor(soft).lineHeight(21)
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
@@ -388,19 +439,19 @@ struct Index {
   startPage() {
     this.titleLine('附近的伙伴','与电脑连接同一 Wi-Fi，或使用 USB 数据线。')
     Column({space:12}) {
-      Text('我的设备名称').fontSize(14).fontColor(soft)
-      TextInput({text:this.alias,placeholder:'让同伴认出你'}).maxLength(24).backgroundColor(field).fontColor(ink)
-        .onChange((s:string) => { this.alias = s })
-      Button(this.searching ? '停止搜索' : '查找附近的主机').wide().backgroundColor(accent).fontColor('#1A1231')
+      Text(label(this.locale, '我的设备名称')).fontSize(14).fontColor(soft)
+      TextInput({text:this.alias,placeholder:label(this.locale, '让同伴认出你')}).maxLength(24).backgroundColor(field).fontColor(ink)
+        .onChange((s:string) => { if (s !== this.alias) { this.aliasEdited = true; this.alias = s } })
+      Button(this.searching ? label(this.locale, '停止搜索') : label(this.locale, '查找附近的主机')).wide().backgroundColor(accent).fontColor('#1A1231')
         .enabled(!this.usbSearching).opacity((!this.usbSearching) ? 1 : 0.42)
         .onClick(()=>this.scan())
-      Button(this.usbSearching ? '正在查找…' : '查找 USB 主机').wide().backgroundColor('#34304B').fontColor(ink)
+      Button(this.usbSearching ? label(this.locale, '正在查找…') : label(this.locale, '查找 USB 主机')).wide().backgroundColor('#34304B').fontColor(ink)
         .enabled(!this.usbSearching).opacity((!this.usbSearching) ? 1 : 0.42)
         .onClick(()=>{this.scanUsb()})
       if (this.searching) {
         Row({space:10}) {
           LoadingProgress().height(18).width(18).color(mint)
-          Text('正在查找 AIHook 房间…').fontSize(13).fontColor(mint)
+          Text(label(this.locale, '正在查找 AIHook 房间…')).fontSize(13).fontColor(mint)
         }
       }
       ForEach(this.rooms,(r: Invite)=>{
@@ -410,14 +461,14 @@ struct Index {
     }.padding(18).width('100%').alignItems(HorizontalAlign.Start).borderRadius(22).backgroundColor(panel)
 
     Column({space:12}) {
-      Text('通过邀请加入').fontSize(18).fontColor(ink).fontWeight(FontWeight.Medium)
-      TextInput({text:this.raw,placeholder:'粘贴 aihook:// 邀请链接'}).maxLength(320).backgroundColor(field)
+      Text(label(this.locale, '通过邀请加入')).fontSize(18).fontColor(ink).fontWeight(FontWeight.Medium)
+      TextInput({text:this.raw,placeholder:label(this.locale, '粘贴 aihook:// 邀请链接')}).maxLength(320).backgroundColor(field)
         .fontColor(ink).onChange((s:string)=>{ this.raw=s })
-      Button('查看邀请').wide().backgroundColor('#34304B').fontColor(ink)
+      Button(label(this.locale, '查看邀请')).wide().backgroundColor('#34304B').fontColor(ink)
         .enabled(this.raw.trim().length>0).opacity((this.raw.trim().length>0) ? 1 : 0.42)
         .onClick(()=>this.importLink(this.raw))
     }.padding(18).width('100%').alignItems(HorizontalAlign.Start).borderRadius(22).backgroundColor(panel)
-    Text('邀请含配对码，有效期 15 分钟。仅加入可信房间。').fontSize(13).fontColor(soft)
+    Text(label(this.locale, '邀请含配对码，有效期 15 分钟。仅加入可信房间。')).fontSize(13).fontColor(soft)
   }
 
   @Builder
@@ -425,15 +476,15 @@ struct Index {
     this.titleLine('确认主机',this.room?.usb ? 'USB 数据线  ·  请核对电脑显示的证书指纹末 8 位。' : 'Wi-Fi  ·  请核对电脑显示的证书指纹末 8 位。')
     Column({space:16}) {
       Text(this.room?.name ?? '').fontSize(25).fontColor(mint).fontWeight(FontWeight.Bold)
-      Text('桌面配对码').fontColor(soft).fontSize(14)
-      TextInput({text:this.pin,placeholder:'6 位数字'}).type(InputType.Number).maxLength(6).textAlign(TextAlign.Center)
+      Text(label(this.locale, '桌面配对码')).fontColor(soft).fontSize(14)
+      TextInput({text:this.pin,placeholder:label(this.locale, '6 位数字')}).type(InputType.Number).maxLength(6).textAlign(TextAlign.Center)
         .letterSpacing(5).fontSize(23).fontColor(ink).backgroundColor(field).height(54)
         .onChange((s:string)=>{ this.pin=s })
-      Text('加入后，其他成员能看到「'+this.alias+'」。语音由电脑中转。').fontSize(14).fontColor(soft).lineHeight(21)
-      Button(this.view==='connecting'?'正在验证…':'指纹一致，加入房间').wide().backgroundColor(accent).fontColor('#1A1231')
+      Text(joinNotice(this.locale, this.alias)).fontSize(14).fontColor(soft).lineHeight(21)
+      Button(this.view==='connecting'?label(this.locale, '正在验证…'):label(this.locale, '指纹一致，加入房间')).wide().backgroundColor(accent).fontColor('#1A1231')
         .enabled(this.view!=='connecting' && this.pin.length===6).opacity((this.view!=='connecting' && this.pin.length===6) ? 1 : 0.42)
         .onClick(()=>{this.joinRoom()})
-      Button('取消').wide().backgroundColor('#34304B').fontColor(ink)
+      Button(label(this.locale, '取消')).wide().backgroundColor('#34304B').fontColor(ink)
         .onClick(()=>this.disconnect())
     }.padding(20).width('100%').borderRadius(22).backgroundColor(panel)
   }
@@ -442,64 +493,66 @@ struct Index {
   contacts() {
     this.titleLine('可呼叫对象',(this.room?.name ?? '') + (this.room?.usb ? '  ·  USB' : '  ·  Wi-Fi'))
     if (!this.peers.length) {
-      Text('等待其他设备加入…').fontColor(soft).fontSize(16)
+      Text(label(this.locale, '等待其他设备加入…')).fontColor(soft).fontSize(16)
     }
     ForEach(this.peers,(p: Peer)=>{
       Row({space:12}) {
         Column({space:5}) {
           Text(p.name).fontColor(ink).fontSize(18).fontWeight(FontWeight.Medium).maxLines(2)
-          Text(p.kind==='device'?'设备  ·  双向语音':'智能体  ·  听写与朗读').fontColor(p.kind==='device'?mint:accent).fontSize(13)
+          Text(p.kind==='device'?label(this.locale, '设备  ·  双向语音'):label(this.locale, '智能体  ·  听写与朗读')).fontColor(p.kind==='device'?mint:accent).fontSize(13)
         }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-        Button(p.kind==='device'?'呼叫':'对话').fontColor('#1C1630').backgroundColor(p.kind==='device'?mint:accent)
+        Button(p.kind==='device'?label(this.locale, '呼叫'):label(this.locale, '对话')).fontColor('#1C1630').backgroundColor(p.kind==='device'?mint:accent)
           .height(42).width(85).onClick(()=>this.dial(p))
       }.width('100%').padding(18).borderRadius(20).backgroundColor(panel)
-    },(p: Peer)=>p.id)
-    Text('请保持应用在前台。退到后台会离开房间，挂断后会释放麦克风。').fontColor(soft).fontSize(13).lineHeight(21)
-    Button('退出房间').wide().backgroundColor('#34304B').fontColor(ink)
+    },(p: Peer)=>p.id + this.locale)
+    Text(label(this.locale, '请保持应用在前台。退到后台会离开房间，挂断后会释放麦克风。')).fontColor(soft).fontSize(13).lineHeight(21)
+    Button(label(this.locale, '退出房间')).wide().backgroundColor('#34304B').fontColor(ink)
       .onClick(()=>this.disconnect())
   }
 
   @Builder
   agentPage() {
-    this.titleLine(this.peer?.name ?? '智能体','语音在手机上转写，确认发送后由电脑上的模型回答。')
+    this.titleLine('智能体','语音在手机上转写，确认发送后由电脑上的模型回答。')
     if (this.messages.length > 0) {
       ForEach(this.messages.slice(-1), (m: Exchange)=>{
         this.bubble(m)
-      }, (m: Exchange)=>m.prompt + '/' + m.answer)
+      }, (m: Exchange)=>this.locale + m.prompt + '/' + m.answer)
     }
     Column({space:12}) {
-      TextArea({text:this.draft,placeholder:'输入问题或点击普通话听写'}).height(94).backgroundColor(field).fontColor(ink)
+      TextArea({text:this.draft,placeholder:label(this.locale, '输入问题或点击普通话听写')}).height(94).backgroundColor(field).fontColor(ink)
         .maxLength(1200).onChange((s:string)=>{this.draft=s})
-      Button(this.listening ? '停止听写' : '普通话听写').wide().backgroundColor('#34304B').fontColor(ink)
+      Button(this.listening ? label(this.locale, '停止听写') : label(this.locale, '普通话听写')).wide().backgroundColor('#34304B').fontColor(ink)
         .enabled(!this.waiting).opacity((!this.waiting) ? 1 : 0.42)
         .onClick(()=>{this.dictate()})
       if (this.hasSample && !this.draft && !this.listening && !this.waiting && !this.speaking) {
         Row({space:16}) {
-          Button('扬声器与听写自检').type(ButtonType.Normal).backgroundColor(Color.Transparent).fontColor(mint)
+          Button(label(this.locale, '扬声器与听写自检')).type(ButtonType.Normal).backgroundColor(Color.Transparent).fontColor(mint)
             .fontSize(14).onClick(()=>{this.dictate('speaker')})
-          Button('测试音频').type(ButtonType.Normal).backgroundColor(Color.Transparent).fontColor(mint)
-            .fontSize(14).onClick(()=>{this.dictate('file')})
+          if (this.locale === 'zh-CN') {
+            Button(label(this.locale, '测试音频')).type(ButtonType.Normal).backgroundColor(Color.Transparent).fontColor(mint)
+              .fontSize(14).onClick(()=>{this.dictate('file')})
+          }
         }
       }
-      Button(this.waiting?'正在回答…':'确认发送').wide().backgroundColor(accent).fontColor('#1A1231')
+      Button(this.waiting?label(this.locale, '正在回答…'):label(this.locale, '确认发送')).wide().backgroundColor(accent).fontColor('#1A1231')
         .enabled(!this.waiting && !this.listening && this.draft.trim().length>0).opacity((!this.waiting && !this.listening && this.draft.trim().length>0) ? 1 : 0.42)
         .onClick(()=>this.ask())
       Row() {
-        Text('自动朗读').fontSize(15).fontColor(soft)
+        Text(label(this.locale, '自动朗读')).fontSize(15).fontColor(soft)
         Blank()
         Toggle({ type: ToggleType.Switch, isOn:this.narrate }).selectedColor('#8461CE')
           .onChange((v:boolean)=>{this.narrate=v;if(!v)this.speech.silence()})
       }.width('100%')
       if(this.speaking) {
-        Button('停止朗读').wide().backgroundColor('#34304B').fontColor(ink)
+        Button(label(this.locale, '停止朗读')).wide().backgroundColor('#34304B').fontColor(ink)
           .onClick(()=>this.speech.silence())
       }
     }.width('100%').padding(16).backgroundColor(panel).borderRadius(20)
-    Button('结束对话').wide().backgroundColor(red).fontColor('#1A1231')
+    Button(label(this.locale, '结束对话')).wide().backgroundColor(red).fontColor('#1A1231')
       .onClick(()=>this.end())
     ForEach(this.messages.slice(0,-1).reverse(), (m: Exchange)=>{
       this.bubble(m)
-    })
+    }, (m: Exchange, index: number) => this.locale + index + m.prompt + '/' + m.answer)
   }
 
   @Builder
@@ -508,7 +561,7 @@ struct Index {
       Text(m.prompt).fontColor(accent).fontSize(15)
       if(m.answer) {
         Text(m.answer).fontColor(ink).fontSize(16).lineHeight(25)
-        Button('朗读回答').fontSize(14).backgroundColor('#34304B').fontColor(ink)
+        Button(label(this.locale, '朗读回答')).fontSize(14).backgroundColor('#34304B').fontColor(ink)
           .enabled(!this.listening).onClick(()=>this.readAloud(m.answer))
       }
     }.padding(16).width('100%').borderRadius(20).alignItems(HorizontalAlign.Start).backgroundColor(panel)
@@ -516,24 +569,24 @@ struct Index {
 
   @Builder
   callPage() {
-    Text(this.peer?.name ?? '附近设备').fontSize(27).fontWeight(FontWeight.Bold).fontColor(ink).maxLines(2)
-    Text(this.phase==='incoming'?'邀请你语音通话':this.phase==='connected'?'双向语音  ·  16 kHz':'正在呼叫…')
+    Text(this.peer?.name ?? label(this.locale, '附近设备')).fontSize(27).fontWeight(FontWeight.Bold).fontColor(ink).maxLines(2)
+    Text(this.phase==='incoming'?label(this.locale, '邀请你语音通话'):this.phase==='connected'?label(this.locale, '双向语音  ·  16 kHz'):label(this.locale, '正在呼叫…'))
       .fontSize(14).fontColor(soft)
     Column({space:16}) {
       if (this.phase==='connected') {
         Text(this.duration).fontSize(45).fontColor(mint).fontWeight(FontWeight.Medium)
-        Text(this.frames || '等待音频…').fontColor(soft).fontSize(14)
-        Button(this.muted?'取消静音':'静音').wide().backgroundColor('#34304B').fontColor(ink)
+        Text(frameCounts(this.locale, this.sentFrames, this.playedFrames)).fontColor(soft).fontSize(14)
+        Button(this.muted?label(this.locale, '取消静音'):label(this.locale, '静音')).wide().backgroundColor('#34304B').fontColor(ink)
           .onClick(()=>this.toggleMic())
       }
       if (this.phase==='incoming') {
-        Button('接听').wide().backgroundColor(mint).fontColor('#1A1231')
+        Button(label(this.locale, '接听')).wide().backgroundColor(mint).fontColor('#1A1231')
           .onClick(()=>this.accept())
       }
-      Button(this.phase==='incoming'?'拒接':'挂断').wide().backgroundColor(red).fontColor('#1A1231')
+      Button(this.phase==='incoming'?label(this.locale, '拒接'):label(this.locale, '挂断')).wide().backgroundColor(red).fontColor('#1A1231')
         .onClick(()=>this.end())
     }.width('100%').padding(22).borderRadius(24).backgroundColor(panel)
-    Text('接通后使用麦克风。建议佩戴耳机，通话时保持应用在前台。').fontColor(soft).fontSize(14).lineHeight(22)
+    Text(label(this.locale, '接通后使用麦克风。建议佩戴耳机，通话时保持应用在前台。')).fontColor(soft).fontSize(14).lineHeight(22)
   }
 
   build() {
@@ -543,10 +596,15 @@ struct Index {
           Image($r('app.media.app_icon')).width(34).height(34).borderRadius(10)
           Text('AIHook').fontSize(21).fontWeight(FontWeight.Bold).fontColor(ink)
           Blank()
-          Text(this.view==='lobby'?'●  已连接':'附近通话').fontSize(14).fontColor(this.view==='lobby'?mint:accent)
-        }.width('100%').margin({bottom:12})
+          Text(this.view==='lobby'?label(this.locale, '●  已连接'):label(this.locale, '附近通话')).fontSize(14).fontColor(this.view==='lobby'?mint:accent)
+        }.width('100%')
+        Row({space:4}) {
+          this.languageButton('system', '跟随系统')
+          this.languageButton('zh-CN', '简体中文')
+          this.languageButton('en-US', 'English')
+        }.padding(4).width('100%').borderRadius(16).backgroundColor(panel)
         if(this.error || this.info) {
-          Text(this.error || this.info).width('100%').fontColor(this.error ? red : mint).fontSize(14)
+          Text(statusText(this.locale, this.error || this.info)).width('100%').fontColor(this.error ? red : mint).fontSize(14)
             .padding(14).lineHeight(21).backgroundColor(panel).borderRadius(14)
         }
         if(this.phase==='connected' && this.peer?.kind==='agent') {

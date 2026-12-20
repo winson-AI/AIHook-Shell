@@ -1,3 +1,5 @@
+import { diagnostic } from './diagnostics'
+import { tr } from './i18n'
 import { useState, useRef, useEffect } from 'react'
 import {
   Activity,
@@ -35,34 +37,47 @@ function auditReport(task: Task) {
     .map((e) => {
       const member = task.participants.find((m) => m.id === e.agentId)
       return [
-        '## 第 ' + e.round + ' 轮 · ' + member?.name + ' · ' + (e.verdict === 'pass' ? '通过' : '需修订'),
-        '审计员 ' + member?.auditorName + ' · ' + clock(e.time),
+        tr('## 第 ', '## Round ') +
+          e.round +
+          tr(' 轮 · ', ' · ') +
+          member?.name +
+          ' · ' +
+          (e.verdict === 'pass' ? tr('通过', 'Pass') : tr('需修订', 'Revise')),
+        tr('审计员 ', 'Reviewer ') + member?.auditorName + ' · ' + clock(e.time),
         e.text,
       ].join('\n\n')
     })
   return [
-    '# ' + task.title + ' · 审计记录',
-    (task.mode === 'demo' ? '脚本演示' : '实时协作') + ' · ' + statuses[task.status],
+    '# ' + task.title + tr(' · 审计记录', ' · Audit log'),
+    (task.mode === 'demo' ? tr('脚本演示', 'Scripted demo') : tr('实时协作', 'Live task')) +
+      ' · ' +
+      statuses()[task.status],
     task.prompt,
     ...rows,
   ].join('\n\n')
 }
 export function CopyButton({ text }: { text: string }) {
-  const [label, setLabel] = useState('复制')
+  const [copy, setCopy] = useState('ready')
+  const label =
+    copy === 'ready'
+      ? tr('复制', 'Copy')
+      : copy === 'copied'
+        ? tr('已复制', 'Copied')
+        : tr('请手动复制', 'Copy manually')
   return (
     <button
       className="soft"
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text)
-          setLabel('已复制')
+          setCopy('copied')
         } catch {
-          setLabel('请手动复制')
+          setCopy('manual')
         }
-        setTimeout(() => setLabel('复制'), 2000)
+        setTimeout(() => setCopy('ready'), 2000)
       }}
     >
-      {label === '已复制' ? <Check /> : <Copy />}
+      {copy === 'copied' ? <Check /> : <Copy />}
       {label}
     </button>
   )
@@ -80,9 +95,11 @@ export function EventItem({ member, event, detail }: { member?: Agent; event: Lo
       </div>
       <div className="event-content">
         <div className="event-title">
-          <strong>{feedback ? '设备留言' : name}</strong>
+          <strong>{feedback ? tr('设备留言', 'Device note') : name}</strong>
           {review ? (
-            <small className={failed ? 'warn' : 'ok'}>{failed ? '需修订' : '通过'}</small>
+            <small className={failed ? 'warn' : 'ok'}>
+              {failed ? tr('需修订', 'Revise') : tr('通过', 'Pass')}
+            </small>
           ) : (
             !feedback && <small>{member?.role}</small>
           )}
@@ -90,7 +107,8 @@ export function EventItem({ member, event, detail }: { member?: Agent; event: Lo
         </div>
         {review && (
           <div className="review-sub">
-            {failed ? <ShieldAlert /> : <ShieldCheck />}审计 {member?.name} · 第 {event.round} 轮
+            {failed ? <ShieldAlert /> : <ShieldCheck />}
+            {tr('审计', 'Audit')} {member?.name} {tr('· 第', '· Round')} {event.round} {tr('轮', '')}
           </div>
         )}
         {detail ? (
@@ -102,19 +120,20 @@ export function EventItem({ member, event, detail }: { member?: Agent; event: Lo
         )}
         {!detail && event.text.length > 800 && (
           <button className="link" onClick={() => setFull(!full)}>
-            {full ? '收起' : '展开全文'}
+            {full ? tr('收起', 'Show less') : tr('展开全文', 'Read more')}
           </button>
         )}
       </div>
     </article>
   )
 }
-const tabs = [
-  ['feed', '协作动态', Activity],
-  ['audit', '审计', ShieldCheck],
-  ['out', '成果', FileText],
-] as const
-export type Tab = (typeof tabs)[number][0]
+const tabs = () =>
+  [
+    ['feed', tr('协作动态', 'Activity'), Activity],
+    ['audit', tr('审计', 'Audit'), ShieldCheck],
+    ['out', tr('成果', 'Result'), FileText],
+  ] as const
+export type Tab = ReturnType<typeof tabs>[number][0]
 export function ActivityPanel({
   task,
   tab,
@@ -158,14 +177,14 @@ export function ActivityPanel({
   return (
     <aside className="activity-panel">
       <div className="side-head">
-        {tabs.map(([key, title, Icon]) => (
+        {tabs().map(([key, title, Icon]) => (
           <button key={key} onClick={() => changeTab(key)} className={key === tab ? 'selected' : ''}>
             <Icon />
             {title}
             {key === 'audit' && running && <i />}
           </button>
         ))}
-        <button className="icon collapse" title="收起记录" onClick={collapse}>
+        <button className="icon collapse" title={tr('收起记录', 'Hide activity')} onClick={collapse}>
           <PanelRightClose />
         </button>
       </div>
@@ -182,7 +201,11 @@ export function ActivityPanel({
         {!task ? (
           <div className="empty">
             <MessagesSquare />
-            <strong>等待协作</strong>发起任务后，在这里查看讨论、审计和成果。
+            <strong>{tr('等待协作', 'Ready to collaborate')}</strong>
+            {tr(
+              '发起任务后，在这里查看讨论、审计和成果。',
+              'Start a task to see proposals, reviews and the final result.',
+            )}
           </div>
         ) : (
           <>
@@ -190,25 +213,29 @@ export function ActivityPanel({
               <div className="brief">
                 <div className="row">
                   <MessageCircle />
-                  <b>任务目标</b>
+                  <b>{tr('任务目标', 'Task')}</b>
                   {task.id === 'example' && (
                     <button className="link" onClick={replay}>
                       {replaying ? (
                         <>
                           <RotateCcw />
-                          结束回放
+                          {tr('结束回放', 'End replay')}
                         </>
                       ) : (
                         <>
                           <Play />
-                          回放
+                          {tr('回放', 'Replay')}
                         </>
                       )}
                     </button>
                   )}
                 </div>
                 <p>{task.prompt}</p>
-                {task.parentTitle && <small>接续 · {task.parentTitle}</small>}
+                {task.parentTitle && (
+                  <small>
+                    {tr('接续 ·', 'Continued from ·')} {task.parentTitle}
+                  </small>
+                )}
                 {[...task.files, ...task.skills].map((f, i) => (
                   <span className="file-tag" key={i}>
                     {f}
@@ -221,11 +248,11 @@ export function ActivityPanel({
                 <div className="output">
                   <div className="row spread">
                     <span className={'outcome ' + task.status}>
-                      {statuses[task.status]}
-                      {task.mode === 'demo' ? ' · 演示' : ''}
+                      {statuses()[task.status]}
+                      {task.mode === 'demo' ? tr(' · 演示', ' · Demo') : ''}
                     </span>
                     <button className="link" onClick={expand}>
-                      展开阅读 <ChevronRight />
+                      {tr('展开阅读', 'Expand')} <ChevronRight />
                     </button>
                   </div>
                   <Rich text={task.result} />
@@ -235,19 +262,27 @@ export function ActivityPanel({
                       className="soft"
                       onClick={() =>
                         download(
-                          (task.id === 'example' ? '> AIHook Shell · 内置演示示例\n\n' : '') + task.result,
+                          (task.id === 'example'
+                            ? tr('> AIHook Shell · 内置演示示例\n\n', '> AIHook Shell · Built-in example\n\n')
+                            : '') + task.result,
                           task.title,
                         )
                       }
                     >
                       <Download />
-                      导出 Markdown
+                      {tr('导出 Markdown', 'Export Markdown')}
                     </button>
                   </div>
                 </div>
               ) : (
                 <div className="empty">
-                  <FileText /> {running ? '正在协作，成果将在审计后展示。' : '该任务尚未产生成果。'}
+                  <FileText />{' '}
+                  {running
+                    ? tr(
+                        '正在协作，成果将在审计后展示。',
+                        'The team is working. The result will appear after review.',
+                      )
+                    : tr('该任务尚未产生成果。', 'No result yet.')}
                 </div>
               )
             ) : (
@@ -257,17 +292,23 @@ export function ActivityPanel({
                     <ShieldCheck />
                     <div>
                       <b>
-                        {filtered.filter((e) => e.verdict === 'pass').length} 次通过 ·{' '}
-                        {filtered.filter((e) => e.verdict === 'revise').length} 次要求修订
+                        {filtered.filter((e) => e.verdict === 'pass').length} {tr('次通过 ·', 'passed ·')}{' '}
+                        {filtered.filter((e) => e.verdict === 'revise').length}{' '}
+                        {tr('次要求修订', 'requested changes')}
                       </b>
-                      <p>显示各轮审计与最终复核意见。</p>
+                      <p>
+                        {tr(
+                          '显示各轮审计与最终复核意见。',
+                          'Includes each review round and the final check.',
+                        )}
+                      </p>
                     </div>
                     {filtered.length > 0 && (
                       <button
                         className="icon"
-                        title="导出审计记录"
+                        title={tr('导出审计记录', 'Export audit log')}
                         style={{ marginLeft: 'auto' }}
-                        onClick={() => download(auditReport(task), task.title + '-审计')}
+                        onClick={() => download(auditReport(task), task.title + tr('-审计', '-audit'))}
                       >
                         <Download />
                       </button>
@@ -277,12 +318,13 @@ export function ActivityPanel({
                 <div className="timeline">
                   {filtered.map((e, index) => {
                     const prev = filtered[index - 1],
-                      label = e.kind === 'feedback' ? '外部反馈' : stageNames[e.stage]
+                      label =
+                        e.kind === 'feedback' ? tr('外部反馈', 'Device feedback') : stageNames()[e.stage]
                     return (
                       <div className="timeline-row" key={index}>
                         {(!prev || prev.stage !== e.stage || prev.round !== e.round) && (
                           <div className="stage">
-                            <span /> {e.round ? '第 ' + e.round + ' 轮 · ' : ''}
+                            <span /> {e.round ? tr('第 ', 'Round ') + e.round + tr(' 轮 · ', ' · ') : ''}
                             {label}
                           </div>
                         )}
@@ -298,20 +340,24 @@ export function ActivityPanel({
                 {running && (
                   <p className="working-note row">
                     <Wait />
-                    {replaying ? '正在回放演示' : last?.text || '准备中'}
+                    {replaying
+                      ? tr('正在回放演示', 'Replaying demo')
+                      : last?.text || tr('准备中', 'Getting ready')}
                   </p>
                 )}
                 {!running && task.result && (
                   <button className="soft wide-btn" onClick={() => changeTab('out')}>
-                    查看成果 <ArrowRight />
+                    {tr('查看成果', 'View result')} <ArrowRight />
                   </button>
                 )}
-                {task.status === 'cancelled' && <p className="muted">协作已停止。</p>}
+                {task.status === 'cancelled' && (
+                  <p className="muted">{tr('协作已停止。', 'Task stopped.')}</p>
+                )}
               </>
             )}
             {task.error && (
               <div className="error" role="alert">
-                {task.error}
+                {diagnostic(task.error)}
               </div>
             )}
           </>
@@ -320,7 +366,7 @@ export function ActivityPanel({
       {tab !== 'out' && !bottom && (
         <button
           className="go-down"
-          title="跳到最新动态"
+          title={tr('跳到最新动态', 'Jump to latest')}
           onClick={() => pane.current?.scrollTo({ top: pane.current.scrollHeight, behavior: 'smooth' })}
         >
           <ArrowDown />

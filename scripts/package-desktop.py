@@ -108,12 +108,14 @@ def pack(target):
 
 Extract the entire archive, then run {action} from this folder.
 Keep the terminal open. Open http://127.0.0.1:4387/ if needed.
-Click 回放 (Replay) for the offline example. No account required.
+The first launch follows your browser language. Choose Settings → Language to change it.
+Click Replay (回放) for the offline example. No account required.
 Press Ctrl+C in the terminal to stop. Data lives in .aihook-shell in your home folder.
 {guide}.en.md
 
 完整解压，在本目录运行 {action}。保持终端开启。
 如浏览器没有打开，请访问 http://127.0.0.1:4387/ 。
+默认跟随浏览器语言。在「设置 → 语言」选择简体中文或 English。
 点击「回放」体验离线示例，无需账号。按 Ctrl+C 停止服务。
 数据默认保存在用户主目录下的 .aihook-shell 文件夹。
 {guide}.md

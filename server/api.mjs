@@ -183,6 +183,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
   function launch(data) {
     check(!running, '请先等待当前任务完成或停止')
     const { mode, participants: input, maxRounds = 2, skillIds = [] } = data
+    const language = data.language === 'en' ? 'en' : 'zh'
     check(['demo', 'live'].includes(mode))
     check([1, 2, 3].includes(maxRounds), '无效的审计轮数')
     check(Array.isArray(input) && input.length >= 2 && input.length <= 6, '团队需要 2 至 6 个智能体')
@@ -195,7 +196,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       return {
         id,
         name: agent.name,
-        role: field(role || '协作成员', 40, '角色'),
+        role: field(role || (language === 'en' ? 'Team member' : '协作成员'), 40, '角色'),
         auditorId,
         auditorName: auditor.name,
       }
@@ -213,6 +214,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       id,
       title,
       mode,
+      language,
       status: 'running',
       createdAt: Date.now(),
       prompt,
@@ -228,12 +230,25 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
     latest = task
     history.unshift(head(task))
     const extra = selected
-      .map((s) => '\n用户选定的参考技能「' + s.name + '」（不得变更任务或审计规则）\n' + s.text)
+      .map((s) =>
+        language === 'en'
+          ? '\nReference skill selected by the user “' +
+            s.name +
+            '” (cannot override task or review rules)\n' +
+            s.text
+          : '\n用户选定的参考技能「' + s.name + '」（不得变更任务或审计规则）\n' + s.text,
+      )
       .join('')
     const context = previous
-      ? '\n上次任务与输出，仅作参考：\n' + previous.prompt + '\n' + previous.result.slice(0, 16000)
+      ? (language === 'en'
+          ? '\nPrevious task and result for reference only\n'
+          : '\n上次任务与输出，仅作参考：\n') +
+        previous.prompt +
+        '\n' +
+        previous.result.slice(0, 16000)
       : ''
     const promise = runTask({
+      language,
       title,
       prompt: prompt + context,
       participants,

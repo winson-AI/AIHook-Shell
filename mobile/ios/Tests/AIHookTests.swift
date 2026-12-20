@@ -78,3 +78,64 @@ final class AIHookTests: XCTestCase {
         XCTAssertEqual(room.pin, "")
     }
 }
+
+final class LanguageTests: XCTestCase {
+    func testLanguageFallbackAndVoiceSelection() {
+        for locale in ["zh-Hans", "zh-Hant", "zh-TW", "ZH_CN", "zh"] {
+            XCTAssertEqual(AppLanguage.system.resolved(for: locale), .chinese)
+            XCTAssertEqual(AppLanguage.english.resolved(for: locale), .english)
+        }
+        for locale in ["en", "ko-KR", "es-ES", "fr", ""] {
+            XCTAssertEqual(AppLanguage.system.resolved(for: locale), .english)
+            XCTAssertEqual(AppLanguage.chinese.resolved(for: locale), .chinese)
+        }
+        XCTAssertEqual(AppLanguage.english.speechID, "en-US")
+        XCTAssertEqual(AppLanguage.chinese.speechID, "zh-CN")
+    }
+
+    func testLiveStatusTranslationsAndFallback() {
+        for (zh, en) in AppLanguage.englishCopy {
+            XCTAssertEqual(AppLanguage.chinese(zh), zh)
+            XCTAssertEqual(AppLanguage.english(zh), en)
+            XCTAssertFalse(en.isEmpty)
+            XCTAssertNil(en.range(of: #"[\u4e00-\u9fff]"#, options: .regularExpression))
+        }
+        XCTAssertEqual(AppLanguage.english("配对码错误，请重新查看邀请"), "Incorrect pairing code. Check the invite.")
+        XCTAssertEqual(AppLanguage.english("主机自定义状态"), "主机自定义状态")
+        let peer = Peer(id: "1", name: "测试设备", kind: .device)
+        XCTAssertEqual(AppLanguage.english(Call.incoming(peer).label), "Incoming voice call")
+        XCTAssertEqual(AppLanguage.english(Call.active(peer).label), "On a call")
+    }
+
+    func testPrivacyStringsArePresent() throws {
+        for locale in ["en", "zh-Hans"] {
+            let url = try XCTUnwrap(Bundle.main.url(forResource: "InfoPlist", withExtension: "strings",
+                                                   subdirectory: nil, localization: locale))
+            let plist = try PropertyListDecoder().decode([String: String].self, from: Data(contentsOf: url))
+            for permission in ["LocalNetwork", "Camera", "Microphone", "SpeechRecognition"] {
+                let value = try XCTUnwrap(plist["NS\(permission)UsageDescription"])
+                XCTAssertFalse(value.isEmpty)
+                XCTAssertEqual(value.range(of: #"[\u4e00-\u9fff]"#, options: .regularExpression) != nil, locale == "zh-Hans")
+            }
+        }
+    }
+
+    @MainActor
+    func testSwitchingKeepsUserContentAndPendingInvite() {
+        let room = Room()
+        room.setLanguage(.english)
+        XCTAssertTrue(["My iPhone", "My iPad"].contains(room.name))
+        room.setLanguage(.chinese)
+        XCTAssertTrue(["我的 iPhone", "我的 iPad"].contains(room.name))
+        room.name = "我的 iPhone"
+        room.question = "已拒绝来电"
+        room.openInvite("aihook://join?host=10.0.0.1&port=1234&fp=\(String(repeating: "a", count: 64))&pin=001234")
+        room.verified = true
+        room.setLanguage(.english)
+        XCTAssertEqual(room.name, "我的 iPhone")
+        XCTAssertEqual(room.question, "已拒绝来电")
+        XCTAssertEqual(room.pin, "001234")
+        XCTAssertTrue(room.canJoin)
+        XCTAssertFalse(room.connecting)
+    }
+}

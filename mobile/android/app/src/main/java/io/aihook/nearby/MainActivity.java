@@ -10,7 +10,9 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -23,6 +25,7 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public final class MainActivity extends Panel implements Session.Listener {
@@ -32,7 +35,7 @@ public final class MainActivity extends Panel implements Session.Listener {
     private Dictation dictation;
     private final Runnable dictationTimeout = () -> {
         stopDictation();
-        notice("听写超时，请重试或使用键盘输入");
+        notice(R.string.dictation_timeout);
     };
     private final Map<String, Invite> hubs = new LinkedHashMap<>();
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -47,14 +50,27 @@ public final class MainActivity extends Panel implements Session.Listener {
     private Session.Peer active, awaitingMic;
     private boolean visible, waiting, speech;
     private TextToSpeech tts;
-    private String displayName = "Android 手机";
+    private int speechGeneration;
+    private boolean editedName;
+    private String displayName;
     private String lastQuestion;
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         startPanel();
-        home("");
+        home(Session.NORMAL);
         importInvite(getIntent());
+    }
+
+    @Override void onLanguageChanged(Locale previous) {
+        if (nickname != null && !editedName && displayName == null) {
+            nickname.setText(tr(R.string.default_name));
+            editedName = false;
+        }
+        stopDictation();
+        boolean restart = tts != null;
+        stopSpeech();
+        if (restart) toggleSpeech();
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -69,12 +85,12 @@ public final class MainActivity extends Panel implements Session.Listener {
         else if (Intent.ACTION_SEND.equals(intent.getAction())) raw = intent.getStringExtra(Intent.EXTRA_TEXT);
         else return;
         setIntent(new Intent());
-        if (room != null) { notice("请先离开当前会话"); return; }
+        if (room != null) { notice(R.string.leave_first); return; }
         try {
             Invite invite = Invite.parse(raw);
             inviteField.setText(invite.link());
             verify(invite);
-        } catch (IllegalArgumentException ex) { notice("无法识别邀请，请粘贴完整的 AIHook 链接"); }
+        } catch (IllegalArgumentException ex) { notice(R.string.unknown_invite); }
     }
 
     @Override protected void onStart() { super.onStart(); visible = true; }
@@ -87,29 +103,38 @@ public final class MainActivity extends Panel implements Session.Listener {
     }
     @Override protected void onDestroy() {
         stopScan();
-        if (room != null) room.close("");
+        if (room != null) room.close(Session.NORMAL);
         main.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
 
-    private void home(String message) {
-        title("附近的伙伴", "连接同一 Wi-Fi 下的设备和 Agent。请在桌面端开启附近会话。", "●  未连接");
-        if (!message.isEmpty()) text(content, message, 14, ERROR);
+    private void home(Session.Reason message) {
+        title(R.string.home, R.string.home_hint, R.string.offline);
+        if (message.resource() != 0) text(content, message.resource(), 14, ERROR);
+        else if (!message.raw().isEmpty()) text(content, message.raw(), 14, ERROR);
         LinearLayout identity = card(content);
-        text(identity, "我的名称", 14, SUB);
-        nickname = input(identity, "在会话中显示的名称", 24, InputType.TYPE_CLASS_TEXT);
-        nickname.setText(displayName);
+        text(identity, R.string.my_name, 14, SUB);
+        nickname = input(identity, R.string.name_hint, 24, InputType.TYPE_CLASS_TEXT);
+        nickname.setText(displayName == null ? tr(R.string.default_name) : displayName);
+        editedName = false;
+        nickname.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                editedName = true;
+            }
+            @Override public void afterTextChanged(Editable text) {}
+        });
 
         LinearLayout wifi = card(content);
-        text(wifi, "Wi-Fi 发现", 18, INK);
-        scanStatus = text(wifi, "搜索附近已开启共享的 AIHook 主机", 13, SUB);
+        text(wifi, R.string.discovery, 18, INK);
+        scanStatus = text(wifi, R.string.discovery_hint, 13, SUB);
         hubList = box(wifi);
-        scanButton = action(wifi, "查找附近的主机", LILAC, () -> {
+        scanButton = action(wifi, R.string.find, LILAC, () -> {
             if (discovery != null) { stopScan(); return; }
             hubs.clear();
             hubList.removeAllViews();
-            scanStatus.setText("正在查找 · 最多 15 秒");
-            scanButton.setText("停止查找");
+            label(scanStatus, R.string.searching);
+            label(scanButton, R.string.stop_search);
             discovery = new Discovery(this, new Discovery.Listener() {
                 @Override public void result(String key, Invite hub) {
                     if (hub == null) hubs.remove(key);
@@ -122,51 +147,51 @@ public final class MainActivity extends Panel implements Session.Listener {
                 }
                 @Override public void finished() {
                     discovery = null;
-                    scanButton.setText("重新查找");
-                    scanStatus.setText(hubs.isEmpty() ? "没有找到主机，可直接粘贴邀请" : "选择主机并核对证书指纹");
+                    label(scanButton, R.string.retry);
+                    label(scanStatus, hubs.isEmpty() ? R.string.not_found : R.string.choose_host);
                 }
             });
             discovery.start();
         });
 
         LinearLayout link = card(content);
-        text(link, "通过邀请加入", 18, INK);
-        text(link, "可从 Quick Share 接收邀请，或粘贴桌面端复制的链接。", 13, SUB);
-        inviteField = input(link, "粘贴 aihook://join?…", 512,
+        text(link, R.string.join_link, 18, INK);
+        text(link, R.string.link_hint, 13, SUB);
+        inviteField = input(link, R.string.link_input, 512,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        action(link, "查看邀请", SOFT, () -> {
+        action(link, R.string.review_invite, SOFT, () -> {
             try { verify(Invite.parse(inviteField.getText().toString())); }
-            catch (IllegalArgumentException ex) { notice("请输入完整的局域网邀请链接"); }
+            catch (IllegalArgumentException ex) { notice(R.string.invalid_link); }
         });
         gap(content, 12);
-        text(content, "邀请包含会话口令，开启后 15 分钟有效。只加入来自可信来源的会话。", 13, SUB);
+        text(content, R.string.invite_privacy, 13, SUB);
     }
 
     private void verify(Invite invite) {
         String value = nickname.getText().toString().trim();
-        if (value.isEmpty()) { notice("请填写我的名称"); return; }
+        if (value.isEmpty()) { notice(R.string.name_required); return; }
         displayName = value;
         stopScan();
         hideKeyboard();
-        title("核对主机", "请与桌面端显示的证书指纹末 8 位逐字比对。若不一致，请返回。", "●  待核对");
+        title(R.string.check_host, R.string.check_hint, R.string.unverified);
         LinearLayout info = card(content);
         text(info, invite.endpoint(), 16, INK);
         TextView fp = text(info, invite.shortId(), 28, MINT);
         fp.setTypeface(Typeface.MONOSPACE);
         fp.setLetterSpacing(0.15f);
-        text(info, "加入后，其他成员能看到「" + displayName + "」。设备语音经该主机转发。", 14, SUB);
-        EditText pin = invite.pin == null ? input(info, "桌面端的 6 位配对码", 6,
+        text(info, R.string.join_privacy, 14, SUB, displayName);
+        EditText pin = invite.pin == null ? input(info, R.string.pairing_code, 6,
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD) : null;
-        action(info, "指纹一致，加入会话", LILAC, () -> {
+        action(info, R.string.confirm_join, LILAC, () -> {
             String code = pin == null ? invite.pin : pin.getText().toString();
-            if (!code.matches("[0-9]{6}")) { notice("请输入 6 位配对码"); return; }
+            if (!code.matches("[0-9]{6}")) { notice(R.string.code_required); return; }
             hideKeyboard();
-            title("正在加入", "正在验证 " + invite.endpoint() + " 的证书", "●  连接中");
-            action(content, "取消", SOFT, () -> room.close(""));
+            title(R.string.joining, R.string.verify_cert, R.string.connecting, invite.endpoint());
+            action(content, R.string.cancel, SOFT, () -> room.close(Session.NORMAL));
             room = new Session(this, displayName, new Invite(invite.host, invite.port, invite.fingerprint, code));
             room.open();
         });
-        action(content, "返回", SOFT, () -> home(""));
+        action(content, R.string.back, SOFT, () -> home(Session.NORMAL));
     }
 
     private void hideKeyboard() {
@@ -180,36 +205,36 @@ public final class MainActivity extends Panel implements Session.Listener {
     }
 
     private void lobby() {
-        title("在线成员", "AIHook-" + room.hub.shortId() + "   /   " + displayName, "●  已连接");
+        title(R.string.members, "AIHook-" + room.hub.shortId() + "   /   " + displayName, R.string.online);
         if (peers.isEmpty()) {
             LinearLayout empty = card(content);
-            text(empty, "等待伙伴加入", 18, INK);
-            text(empty, "分享邀请给同一 Wi-Fi 下的设备，或在桌面端开启 Agent。", 14, SUB);
+            text(empty, R.string.waiting, 18, INK);
+            text(empty, R.string.waiting_hint, 14, SUB);
         }
         for (Session.Peer peer : peers) {
             LinearLayout item = row(card(content));
             LinearLayout info = box(item);
             grow(info, 1);
             text(info, peer.name, 17, INK);
-            text(info, peer.agent ? "Agent  ·  文字与朗读" : "设备  ·  双向语音", 13, peer.agent ? LILAC : MINT);
+            text(info, peer.agent ? R.string.agent : R.string.device, 13, peer.agent ? LILAC : MINT);
             gap(item, 6);
-            action(item, peer.agent ? "对话" : "呼叫", peer.agent ? LILAC : MINT, () -> startCall(peer));
+            action(item, peer.agent ? R.string.chat : R.string.call, peer.agent ? LILAC : MINT, () -> startCall(peer));
         }
         gap(content, 16);
-        action(content, "分享邀请  ·  Quick Share", SOFT, () -> {
-            new android.app.AlertDialog.Builder(this).setTitle("分享这次会话？")
-                    .setMessage("链接包含配对码，自开启会话起 15 分钟有效。仅发送给可信的人。")
-                    .setNegativeButton("取消", null)
-                    .setPositiveButton("选择接收方", (d, w) -> {
+        action(content, R.string.share, SOFT, () -> {
+            new android.app.AlertDialog.Builder(this).setTitle(tr(R.string.share_title))
+                    .setMessage(tr(R.string.share_privacy))
+                    .setNegativeButton(tr(R.string.cancel), null)
+                    .setPositiveButton(tr(R.string.recipient), (d, w) -> {
                         if (room == null || state != State.FREE) return;
                         Intent share = new Intent(Intent.ACTION_SEND).setType("text/plain")
                                 .putExtra(Intent.EXTRA_TEXT, room.hub.link());
-                        startActivity(Intent.createChooser(share, "分享 AIHook 邀请"));
+                        startActivity(Intent.createChooser(share, tr(R.string.share_chooser)));
                     }).show();
         });
-        action(content, "离开会话", SOFT, () -> room.close(""));
+        action(content, R.string.leave, SOFT, () -> room.close(Session.NORMAL));
         gap(content, 14);
-        text(content, "请保持应用在前台以接听。切至后台会结束通话。", 13, SUB);
+        text(content, R.string.foreground, 13, SUB);
     }
 
     private void startCall(Session.Peer peer) {
@@ -223,7 +248,7 @@ public final class MainActivity extends Panel implements Session.Listener {
         active = peer;
         state = State.REQUESTED;
         if (answer ? room.send("accept") : room.send("call", "to", peer.id)) {
-            ringing(answer ? "接通中…" : "等待对方接听 · 30 秒");
+            ringing(answer ? R.string.answering : R.string.ringing);
         }
     }
 
@@ -232,7 +257,7 @@ public final class MainActivity extends Panel implements Session.Listener {
         if (code == DICTATE) {
             if (results.length == 1 && results[0] == PackageManager.PERMISSION_GRANTED)
                 startDictation();
-            else notice("听写需麦克风权限，仍可用键盘输入");
+            else notice(R.string.dictate_mic);
             return;
         }
         if (code != MIC || awaitingMic == null) return;
@@ -240,7 +265,7 @@ public final class MainActivity extends Panel implements Session.Listener {
         awaitingMic = null;
         if (results.length == 1 && results[0] == PackageManager.PERMISSION_GRANTED) startCall(peer);
         else {
-            notice("需要麦克风权限才能语音通话");
+            notice(R.string.call_mic);
             if (state == State.INCOMING) finishCall();
         }
     }
@@ -250,24 +275,24 @@ public final class MainActivity extends Panel implements Session.Listener {
         awaitingMic = null;
         active = peer;
         state = State.INCOMING;
-        ringing("邀请你进行语音通话");
+        ringing(R.string.incoming_hint);
     }
 
-    private void ringing(String label) {
-        title(active.name, label, state == State.INCOMING ? "●  来电" : "●  呼叫中");
-        if (state == State.INCOMING) action(content, "接听", MINT, () -> startCall(active));
-        action(content, state == State.INCOMING ? "拒绝" : "取消呼叫", ERROR, this::finishCall);
+    private void ringing(int label) {
+        title(active.name, label, state == State.INCOMING ? R.string.incoming : R.string.calling);
+        if (state == State.INCOMING) action(content, R.string.answer, MINT, () -> startCall(active));
+        action(content, state == State.INCOMING ? R.string.decline : R.string.cancel_call, ERROR, this::finishCall);
     }
 
     @Override public void connected(Session.Peer peer) {
         // An unsolicited connected message can never start a microphone.
         if (!visible || state != State.REQUESTED || active == null ||
                 !active.id.equals(peer.id) || active.agent != peer.agent) {
-            room.close("通话状态不一致，已断开");
+            room.close(new Session.Reason(R.string.call_mismatch));
             return;
         }
         state = State.LIVE;
-        title(peer.name, peer.agent ? "发给 Agent 的文字可能交由外部模型处理。" : "双向语音  ·  16 kHz", "●  已接通");
+        title(peer.name, peer.agent ? R.string.agent_privacy : R.string.duplex, R.string.live);
         if (peer.agent) { agentPanel(); return; }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             finishCall();
@@ -277,7 +302,7 @@ public final class MainActivity extends Panel implements Session.Listener {
         Session current = room;
         Duplex audio = new Duplex(this, room.socket, () -> main.post(() -> {
             if (current == room && active == peer && state == State.LIVE) {
-                notice("音频设备不可用");
+                notice(R.string.no_audio);
                 finishCall();
             }
         }));
@@ -285,7 +310,7 @@ public final class MainActivity extends Panel implements Session.Listener {
         room.voice = audio;
         try { audio.start(); }
         catch (RuntimeException ex) {
-            notice("无法启动音频，请检查麦克风和系统设置");
+            notice(R.string.audio_error);
             finishCall();
             return;
         }
@@ -297,36 +322,36 @@ public final class MainActivity extends Panel implements Session.Listener {
         time.setBase(SystemClock.elapsedRealtime());
         box.addView(time);
         time.start();
-        Button mute = action(box, "静音", SOFT, () -> {});
+        Button mute = action(box, R.string.mute, SOFT, () -> {});
         mute.setOnClickListener(v -> {
             audio.muted = !audio.muted;
-            mute.setText(audio.muted ? "已静音  ·  取消静音" : "静音");
+            label(mute, audio.muted ? R.string.unmute : R.string.mute);
         });
-        action(box, "挂断", ERROR, this::finishCall);
-        text(content, "建议佩戴耳机。切至后台会挂断。", 13, SUB);
+        action(box, R.string.hangup, ERROR, this::finishCall);
+        text(content, R.string.headphones, 13, SUB);
     }
 
     private void agentPanel() {
         LinearLayout controls = row(content);
-        speechButton = action(controls, "开启朗读", SOFT, this::toggleSpeech);
+        speechButton = action(controls, R.string.speak_on, SOFT, this::toggleSpeech);
         grow(speechButton, 1);
         gap(controls, 10);
-        grow(action(controls, "结束对话", ERROR, this::finishCall), 1);
+        grow(action(controls, R.string.end_chat, ERROR, this::finishCall), 1);
         LinearLayout editor = card(content);
-        text(editor, "可用键盘的听写功能。语音由输入法处理，发送前请核对文字。", 13, SUB);
-        question = input(editor, "输入问题  ·  最多 1200 字", 1200,
+        text(editor, R.string.keyboard, 13, SUB);
+        question = input(editor, R.string.question, 1200,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         if (Dictation.available(this)) {
-            dictate = action(editor, "本机听写  ·  中文", SOFT, this::startDictation);
+            dictate = action(editor, R.string.dictate, SOFT, this::startDictation);
         }
-        sendButton = action(editor, "发送", LILAC, () -> {
+        sendButton = action(editor, R.string.send, LILAC, () -> {
             String text = question.getText().toString().trim();
-            if (text.isEmpty()) { notice("请先输入问题"); return; }
+            if (text.isEmpty()) { notice(R.string.question_required); return; }
             if (waiting || !room.send("ask", "text", text)) return;
             lastQuestion = text;
             waiting = true;
             if (dictate != null) dictate.setEnabled(false);
-            sendButton.setText("等待 Agent 回答…");
+            label(sendButton, R.string.waiting_reply);
             sendButton.setEnabled(false);
             hideKeyboard();
         });
@@ -338,7 +363,7 @@ public final class MainActivity extends Panel implements Session.Listener {
         waiting = false;
         if (dictate != null) dictate.setEnabled(true);
         sendButton.setEnabled(true);
-        sendButton.setText("发送");
+        label(sendButton, R.string.send);
         if (question.getText().toString().trim().equals(lastQuestion)) question.setText("");
         LinearLayout turn = card(dialogue);
         dialogue.removeView(turn);
@@ -362,15 +387,15 @@ public final class MainActivity extends Panel implements Session.Listener {
             return;
         }
         if (tts != null) tts.stop();
-        dictate.setText("听写中  ·  取消");
+        label(dictate, R.string.dictating);
         sendButton.setEnabled(false);
         dictation = new Dictation(result -> {
             stopDictation();
-            if (result.isEmpty()) notice("未能识别，请检查本机中文语音包或使用键盘");
+            if (result.isEmpty()) notice(R.string.dictation_error);
             else question.append(result);
         });
         main.postDelayed(dictationTimeout, 30000);
-        dictation.start(this);
+        dictation.start(this, language.toLanguageTag());
     }
 
     private void stopDictation() {
@@ -378,7 +403,7 @@ public final class MainActivity extends Panel implements Session.Listener {
         main.removeCallbacks(dictationTimeout);
         dictation.cancel();
         dictation = null;
-        dictate.setText("本机听写  ·  中文");
+        label(dictate, R.string.dictate);
         sendButton.setEnabled(!waiting);
     }
 
@@ -386,37 +411,41 @@ public final class MainActivity extends Panel implements Session.Listener {
         if (tts != null) { stopSpeech(); return; }
         speechButton.setEnabled(false);
         Session.Peer peer = active;
+        int generation = ++speechGeneration;
         tts = new TextToSpeech(this, status -> main.post(() -> {
-            if (tts == null || active != peer) return;
+            if (generation != speechGeneration || tts == null || active != peer) return;
             speechButton.setEnabled(true);
             if (status == TextToSpeech.SUCCESS && tts.getVoices() != null) {
                 for (Voice voice : tts.getVoices()) {
-                    if ("zh".equals(voice.getLocale().getLanguage()) && !voice.isNetworkConnectionRequired()
+                    if (language.getLanguage().equals(voice.getLocale().getLanguage()) && !voice.isNetworkConnectionRequired()
+                            && !voice.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
                             && tts.setVoice(voice) == TextToSpeech.SUCCESS) {
-                        speechButton.setText("关闭朗读");
+                        label(speechButton, R.string.speak_off);
                         speech = true;
                         return;
                     }
                 }
             }
-            notice("未找到本机中文语音，可在系统设置中安装");
+            notice(R.string.missing_voice);
             stopSpeech();
         }));
     }
 
     private void stopSpeech() {
         if (tts != null) {
+            speechGeneration++;
             tts.stop();
             tts.shutdown();
             tts = null;
-            speechButton.setText("开启朗读");
+            speechButton.setEnabled(true);
+            label(speechButton, R.string.speak_on);
         }
         speech = false;
     }
 
     private void finishCall() {
         if (state == State.FREE || room == null) return;
-        if (room.send(state == State.INCOMING ? "reject" : "hangup")) ended("");
+        if (room.send(state == State.INCOMING ? "reject" : "hangup")) ended(Session.NORMAL);
     }
 
     private void cleanup() {
@@ -436,25 +465,25 @@ public final class MainActivity extends Panel implements Session.Listener {
         hideKeyboard();
     }
 
-    @Override public void ended(String reason) {
+    @Override public void ended(Session.Reason reason) {
         if (state == State.FREE) return;
         cleanup();
-        if (!reason.isEmpty()) notice(reason);
+        notice(reason);
         lobby();
     }
 
-    @Override public void error(String reason) {
+    @Override public void error(Session.Reason reason) {
         if (state == State.LIVE && active.agent) {
             waiting = false;
             if (dictate != null) dictate.setEnabled(true);
             sendButton.setEnabled(true);
-            sendButton.setText("发送");
+            label(sendButton, R.string.send);
             notice(reason);
         } else if (state != State.FREE) ended(reason);
         else notice(reason);
     }
 
-    @Override public void left(String reason) {
+    @Override public void left(Session.Reason reason) {
         cleanup();
         room = null;
         peers.clear();

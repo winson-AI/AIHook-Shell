@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 import { useState, type CSSProperties } from 'react'
 import {
   CircleCheck,
@@ -159,7 +160,11 @@ export default function NetworkView({
   const selected = team.find((m) => m.id === tracking)
   const curr = task?.events.findLast((e) => e.kind !== 'feedback')
   const busy = task?.status === 'running'
-  const state = task ? (busy ? stageNames[curr?.stage || 'brief'] : statuses[task.status]) : '等待任务'
+  const state = task
+    ? busy
+      ? stageNames()[curr?.stage || 'brief']
+      : statuses()[task.status]
+    : tr('等待任务', 'Ready')
   return (
     <div className={'network' + (paused || still ? ' still' : '')}>
       <div className="view-tools">
@@ -167,29 +172,29 @@ export default function NetworkView({
           <button
             className={layout === 'map' ? 'active' : ''}
             onClick={() => setLayout('map')}
-            title="网络视图"
+            title={tr('网络视图', 'Network view')}
           >
             <Network />
-            网络
+            {tr('网络', 'Network')}
           </button>
           <button
             className={layout === 'list' ? 'active' : ''}
             onClick={() => setLayout('list')}
-            title="列表视图"
+            title={tr('列表视图', 'List view')}
           >
             <List />
-            列表
+            {tr('列表', 'List')}
           </button>
         </div>
         <div className="row">
           <button className="quiet configure" onClick={configure}>
             <SlidersHorizontal />
-            团队编排
+            {tr('团队编排', 'Team')}
           </button>
           {layout === 'map' && !still && (
             <button
               className="icon motion-button"
-              title={paused ? '恢复动画' : '暂停动画'}
+              title={paused ? tr('恢复动画', 'Resume motion') : tr('暂停动画', 'Pause motion')}
               onClick={() => setPaused(!paused)}
             >
               {paused ? <Play /> : <Pause />}
@@ -197,7 +202,7 @@ export default function NetworkView({
           )}
           <button
             className="icon focus-button"
-            title={focus ? '退出专注视图' : '专注视图'}
+            title={focus ? tr('退出专注视图', 'Exit focus view') : tr('专注视图', 'Focus view')}
             onClick={toggleFocus}
           >
             {focus ? <Minimize /> : <Maximize />}
@@ -218,7 +223,10 @@ export default function NetworkView({
         )}
         {layout === 'list' && (
           <h3>
-            团队成员 <span>{team.length} 个智能体</span>
+            {tr('团队成员', 'Team members')}{' '}
+            <span>
+              {team.length} {tr('个智能体', 'agents')}
+            </span>
           </h3>
         )}
         {team.map((a, i) => {
@@ -252,15 +260,18 @@ export default function NetworkView({
                   }
                 />
               </div>
-              <div className={'node-audit ' + (flagged ? 'flagged' : '')} title={'审计员 · ' + a.auditorName}>
+              <div
+                className={'node-audit ' + (flagged ? 'flagged' : '')}
+                title={tr('审计员 · ', 'Reviewer · ') + a.auditorName}
+              >
                 {flagged ? <ShieldAlert /> : <ShieldCheck />}
-                <span>审计</span>
+                <span>{tr('审计', 'Reviewer')}</span>
                 <b>{a.auditorName}</b>
               </div>
               {layout === 'list' && (
                 <span className="list-state">
                   {active ? <Wait /> : passed ? <CircleCheck /> : <CircleDashed />}
-                  {passed ? '审计通过' : flagged ? '待修订' : state}
+                  {passed ? tr('审计通过', 'Approved') : flagged ? tr('待修订', 'Revise') : state}
                 </span>
               )}
             </button>
@@ -269,7 +280,7 @@ export default function NetworkView({
         {!team.length && (
           <button className="empty-team soft" onClick={configure}>
             <UserPlus />
-            添加智能体
+            {tr('添加智能体', 'Add agent')}
           </button>
         )}
       </div>
@@ -279,13 +290,18 @@ export default function NetworkView({
         <i />
         {selected ? (
           <span className="audit-link">
-            {selected.name} 由 {selected.auditorName} 审计
+            {selected.name} {tr('由', 'reviewed by')} {selected.auditorName}
+            {tr(' 审计', '')}
           </span>
         ) : (
           <>
-            <span>{team.length} 个智能体</span>
+            <span>
+              {team.length} {tr('个智能体', 'agents')}
+            </span>
             <i />
-            <span>{new Set(team.map((agent) => agent.auditorId)).size} 位审计员</span>
+            <span>
+              {new Set(team.map((agent) => agent.auditorId)).size} {tr('位审计员', 'reviewers')}
+            </span>
           </>
         )}
       </div>

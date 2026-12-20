@@ -1,6 +1,6 @@
 # 附近通话
 
-[English](nearby.en.md) · [项目首页](../README.md) · [v0.4.0 发布页](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.4.0)
+[English](nearby.en.md) · [项目首页](../README.md) · [v0.5.0 发布页](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.5.0)
 
 ![桌面开启附近发现](nearby.png)
 
@@ -8,7 +8,7 @@
 
 ## 安装与第一次通话
 
-1. **在手机上安装客户端。** Android 8.0 及以上可[下载 APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Nearby-0.4.0-Android.apk)，按 [Android 安装指南](../mobile/android/README.md)安装。iOS / iPadOS 17 及以上需用 Xcode 打开 [AIHook.xcodeproj](../mobile/ios/AIHook.xcodeproj)，在 Signing & Capabilities 选择自己的开发团队，选中设备后运行。鸿蒙 6.0.1 及以上需按[原生客户端安装指南](../mobile/harmony/README.md)在 DevEco Studio 中为目标设备签名安装。请仅安装来自可信来源的包。
+1. **在手机上安装客户端。** Android 8.0 及以上可[下载 APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Nearby-0.5.0-Android.apk)，按 [Android 安装指南](../mobile/android/README.md)安装。iOS / iPadOS 17 及以上需用 Xcode 打开 [AIHook.xcodeproj](../mobile/ios/AIHook.xcodeproj)，在 Signing & Capabilities 选择自己的开发团队，选中设备后运行。鸿蒙 6.0.1 及以上需按[原生客户端安装指南](../mobile/harmony/README.md)在 DevEco Studio 中为目标设备签名安装。请仅安装来自可信来源的包。
 2. **在电脑上开启房间。** 按[桌面端安装说明](../README.md)启动工作台。点击右上角电话图标，设置设备名。想与本机模型问答时，先从「智能体」扫描并添加 Ollama 模型，再在这里选择它。点击「开启附近发现」，在系统询问时允许本地网络访问。
 3. **发现与配对。** 手机与电脑连接同一可信 Wi-Fi，在手机端开始搜索。选择与电脑上同名的 AIHook 房间，核对证书指纹末 8 位，输入桌面的 6 位配对码。发现阶段不会列出成员，配对完成才显示可呼叫对象。每个浏览器标签页是独立成员。
 4. **邀请同伴。** 可以复制邀请链接，iOS 还支持应用内扫码。分享时从系统菜单选用可用的 [AirDrop](https://support.apple.com/en-us/119857) 或 [Quick Share](https://support.google.com/android/answer/9286773)。接收端若没有自动唤起应用，请复制完整的 `aihook://join?…` 并在客户端粘贴。邀请包含配对码和证书指纹，收到链接的同网设备可以加入和转发，请保护剪贴板和截图。系统分享不会提供通讯录或 AirDrop 附近人员名单。
@@ -27,7 +27,7 @@
 
 ## 与模型说话
 
-房间默认不开放任何模型。选择一个本机 Ollama 模型后，配对成员可以呼叫它，用文字或听写提问，核对文字后发送，再用朗读功能听回复。智能体采用逐次问答，每次只接收本条问题，没有任务记录、附件、工具或账户访问权限。手机与智能体通过语音转文字和语音合成交互，设备之间则传输实时语音。在有中文语音包且支持设备端识别的手机上，使用应用内语音输入即可生成可编辑的草稿。鸿蒙客户端使用 Core Speech Kit 的本机普通话听写和朗读。iOS 检查[本机识别能力](https://developer.apple.com/documentation/speech/sfspeechrecognizer/supportsondevicerecognition)，Android 12 及以上检查[本机语音识别服务](https://developer.android.com/reference/android/speech/SpeechRecognizer#createOnDeviceSpeechRecognizer(android.content.Context))。服务不可用时，仍可直接打字或使用键盘听写。系统键盘听写的处理方式取决于输入法设置。
+房间默认不开放任何模型。选择一个本机 Ollama 模型后，配对成员可以呼叫它，用文字或听写提问，核对文字后发送，再用朗读功能听回复。智能体采用逐次问答，每次只接收本条问题，没有任务记录、附件、工具或账户访问权限。手机与智能体通过语音转文字和语音合成交互，设备之间则传输实时语音。在装有对应中英文语音包且支持设备端识别的手机上，使用应用内语音输入即可生成可编辑的草稿。鸿蒙客户端使用 Core Speech Kit 的本机中英文听写和朗读。iOS 检查[本机识别能力](https://developer.apple.com/documentation/speech/sfspeechrecognizer/supportsondevicerecognition)，Android 12 及以上检查[本机语音识别服务](https://developer.android.com/reference/android/speech/SpeechRecognizer#createOnDeviceSpeechRecognizer(android.content.Context))。服务不可用时，仍可直接打字或使用键盘听写。系统键盘听写的处理方式取决于输入法设置。
 
 同一房间共限 30 个问题，每题最多 1200 字。模型同时服务一通对话。工作台有协作任务、扫描或报到正在运行时，请稍后提问。首次加载大型模型可能需要等待。出现可识别的余额或 token 耗尽提示时停止调用，不自动换账号。
 

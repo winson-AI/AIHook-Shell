@@ -227,3 +227,30 @@ test('UI title cannot turn a truncated value into a conflicting model instructio
     )
   }
 })
+
+test('English tasks use English roles, scripted evidence, review and synthesis', async () => {
+  for (const prompt of ['Build a travel itinerary', 'Design a checklist']) {
+    const events = []
+    const { status, result } = await runTask({
+      prompt,
+      language: 'en',
+      mode: 'demo',
+      participants,
+      instantDemo: true,
+      emit: (e) => events.push(e),
+    })
+    assert.equal(status, 'completed')
+    assert.ok(result.includes(prompt))
+    assert.match(result, /Offline demo/)
+    assert.ok(events.filter((e) => e.kind === 'review').every((e) => e.text.includes('Evidence:')))
+    assert.ok(events.every((e) => !/\p{Script=Han}/u.test(e.text)))
+  }
+})
+
+test('English live instructions keep the audit contract and preserve the user prompt', async () => {
+  const prompt = 'Compare 甲 and 乙.'
+  const { calls, done } = live(undefined, { language: 'en', prompt })
+  assert.equal((await done).status, 'completed')
+  assert.ok(calls.every((c) => c.task.prompt === prompt && c.system.includes('English')))
+  assert.match(calls.find((c) => c.stage === 'audit').system, /exact contiguous quote/)
+})

@@ -1,3 +1,4 @@
+import { tr, locale } from './i18n'
 export type Mode = 'live' | 'demo'
 export type View =
   | 'team'
@@ -85,43 +86,50 @@ export type Snapshot = {
   runningId?: string
   storageError?: string
 }
-export const stageNames: Record<Stage, string> = {
-  brief: '任务拆解',
-  brainstorm: '独立提案',
-  debate: '交叉讨论',
-  audit: '交叉审计',
-  revise: '修改方案',
-  synthesis: '汇总方案',
-  complete: '最终结果',
-}
-export const statuses: Record<Status, string> = {
-  completed: '已完成',
-  needs_review: '待复核',
-  running: '协作中',
-  cancelled: '已停止',
-  failed: '执行失败',
-}
-export const kinds: Record<Provider, string> = {
-  cli: '本地 CLI',
-  ollama: '本机 Ollama',
-  openai: 'OpenAI 兼容',
+export const stageNames = (): Record<Stage, string> => ({
+  brief: tr('任务拆解', 'Task overview'),
+  brainstorm: tr('独立提案', 'Proposals'),
+  debate: tr('交叉讨论', 'Discussion'),
+  audit: tr('交叉审计', 'Peer review'),
+  revise: tr('修改方案', 'Revisions'),
+  synthesis: tr('汇总方案', 'Synthesis'),
+  complete: tr('最终结果', 'Final result'),
+})
+export const statuses = (): Record<Status, string> => ({
+  completed: tr('已完成', 'Completed'),
+  needs_review: tr('待复核', 'Needs review'),
+  running: tr('协作中', 'In progress'),
+  cancelled: tr('已停止', 'Stopped'),
+  failed: tr('执行失败', 'Failed'),
+})
+export const kinds = (): Record<Provider, string> => ({
+  cli: tr('本地 CLI', 'Local CLI'),
+  ollama: tr('本机 Ollama', 'Local Ollama'),
+  openai: tr('OpenAI 兼容', 'OpenAI-compatible'),
   anthropic: 'Anthropic',
   gemini: 'Gemini',
   a2a: 'A2A',
   mcp: 'MCP',
-}
-export const roles = ['产品策略', '技术架构', '体验设计', '数据分析', '自动化', '风险评估']
+})
+export const roles = () => [
+  tr('产品策略', 'Strategy'),
+  tr('技术架构', 'Architecture'),
+  tr('体验设计', 'Design'),
+  tr('数据分析', 'Analytics'),
+  tr('自动化', 'Automation'),
+  tr('风险评估', 'Risk'),
+]
 export const teamFor = (endpoints: { id: string; name: string }[]): Agent[] =>
   endpoints.map(({ id, name }, index) => {
     const auditor = endpoints[(index + 1) % endpoints.length]
-    return { id, name, role: roles[index], auditorId: auditor.id, auditorName: auditor.name }
+    return { id, name, role: roles()[index], auditorId: auditor.id, auditorName: auditor.name }
   })
 export const demoAgents = ['Claude Code', 'Codex', 'Gemini', 'DeepSeek', 'OpenClaw', 'Hermes'].map(
   (name, i) => ({ id: 'demo-' + i, name }),
 )
-export const demoTeam = teamFor(demoAgents)
+
 export const clock = (time: number) =>
-  new Date(time).toLocaleTimeString('zh-CN', {
+  new Date(time).toLocaleTimeString(locale(), {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -135,9 +143,14 @@ export async function api<T>(path: string, data?: unknown, signal?: AbortSignal)
     signal,
   })
   if (!result.headers.get('Content-Type')?.includes('application/json'))
-    throw Error('本地服务未就绪，请通过 npm run dev 或 npm start 启动。')
+    throw Error(
+      tr(
+        '本地服务未就绪，请通过 npm run dev 或 npm start 启动。',
+        'Local service unavailable. Start the launcher or run npm start.',
+      ),
+    )
   const value = await result.json()
-  if (!result.ok) throw Error(value.error || '请求失败')
+  if (!result.ok) throw Error(value.error || tr('请求失败', 'Request failed'))
   return value
 }
 export function download(text: string, name: string) {

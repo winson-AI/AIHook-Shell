@@ -1,4 +1,7 @@
-import { useState, useRef, useEffect, useCallback } from 'react'
+import { diagnostic } from './diagnostics'
+import { LanguagePicker } from './LanguagePicker'
+import { tr, useLanguage, locale } from './i18n'
+import { useMemo, useState, useRef, useEffect, useCallback } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowUp,
@@ -28,7 +31,6 @@ import {
   api,
   clock,
   statuses,
-  demoTeam,
   demoAgents,
   teamFor,
   download,
@@ -40,7 +42,7 @@ import {
   type Log,
   type Attachment,
 } from './model'
-import { example } from './example'
+import { makeExample } from './example'
 import { Modal, Logo, getError, Wait, Tick, ErrorBox } from './ui'
 import { ActivityPanel, CopyButton, Rich, EventItem, type Tab } from './Activity'
 import { TeamPanel, ModePanel, RoundsPanel } from './Team'
@@ -54,13 +56,14 @@ import { Recorder, readFiles, validateAttachments } from './Media'
 import './style.css'
 
 const blank: Snapshot = { endpoints: [], skills: [], session: { active: false }, history: [], task: null }
-const nav = [
-  ['home', '工作台', LayoutDashboard],
-  ['accounts', '智能体', Bot],
-  ['library', '工具库', Blocks],
-  ['devices', '设备', MonitorSmartphone],
-  ['history', '历史', History],
-] as const
+const nav = () =>
+  [
+    ['home', tr('工作台', 'Home'), LayoutDashboard],
+    ['accounts', tr('智能体', 'Agents'), Bot],
+    ['library', tr('工具库', 'Library'), Blocks],
+    ['devices', tr('设备', 'Devices'), MonitorSmartphone],
+    ['history', tr('历史', 'History'), History],
+  ] as const
 // Older history entries use a fixed-length excerpt. Prefer a complete
 // sentence, otherwise mark the cut instead of showing a partial value.
 function shortTitle(title: string) {
@@ -68,7 +71,6 @@ function shortTitle(title: string) {
   const first = title.split(/[。！？]/, 1)[0]
   return first.length >= 8 && first.length < 36 ? first : title.replace(/[0-9.]+$/, '') + '…'
 }
-const exampleHead = { ...example, createdAt: 0 }
 
 // Session connection IDs change on restart. A local model can be identified by
 // its exact tag. Never substitute another account based on its display name.
@@ -83,6 +85,14 @@ function restoreTeam(members: Agent[], endpoints: Snapshot['endpoints']) {
 }
 
 function App() {
+  const language = useLanguage()
+  useEffect(() => {
+    document.documentElement.lang = locale()
+    document.title = tr('AIHook Shell · 多智能体工作台', 'AIHook Shell · Multi-agent workspace')
+  }, [language])
+  const example = useMemo(makeExample, [language])
+  const exampleHead = { ...example, createdAt: 0 }
+  const demoTeam = example.participants
   const [data, setData] = useState<Snapshot>(blank)
   const phone = useNearby(data.nearby)
   const [which, setWhich] = useState('example')
@@ -93,7 +103,13 @@ function App() {
   const [collapsed, collapse] = useState(false),
     [mobileFeed, setMobileFeed] = useState(false)
   const [focus, setFocus] = useState(false)
-  const [still, setStill] = useState(localStorage.getItem('still') === '1')
+  const [still, setStill] = useState(() => {
+    try {
+      return localStorage.getItem('still') === '1'
+    } catch {
+      return false
+    }
+  })
   const [tab, setTab] = useState<Tab>('feed')
   const [agentId, setAgent] = useState('')
   const [detail, setDetail] = useState<Log>()
@@ -298,6 +314,7 @@ function App() {
     await action(async () => {
       const res = await api<{ id: string }>('tasks', {
         mode,
+        language,
         participants: draftTeam,
         prompt: draft,
         attachments,
@@ -320,7 +337,7 @@ function App() {
   const switchTeam = (next: Agent[]) => {
     customize(next)
     reset(false)
-    setNotice('已更新团队编排')
+    setNotice(tr('已更新团队编排', 'Team updated'))
   }
   const connect = () => openAccounts()
   const assistantEvents = task?.events.filter((e) => e.agentId === agentId) || []
@@ -329,7 +346,8 @@ function App() {
   }
   const firstAction = () => {
     if (running && data.runningId !== which) void action(() => show(data.runningId!))
-    else if (running) setNotice('当前正在协作，可在输入区停止任务')
+    else if (running)
+      setNotice(tr('当前正在协作，可在输入区停止任务', 'A task is running. Stop it from the input area.'))
     else reset()
   }
   return (
@@ -345,42 +363,55 @@ function App() {
           <span>Shell</span>
         </div>
         <span className="top-divider" />
-        <button className="task-title" onClick={() => setView('history')} title="打开任务历史">
-          <span>{task ? shortTitle(task.title) : '新任务'}</span>
+        <button
+          className="task-title"
+          onClick={() => setView('history')}
+          title={tr('打开任务历史', 'Open task history')}
+        >
+          <span>{task ? shortTitle(task.title) : tr('新任务', 'New task')}</span>
           <ChevronDown />
         </button>
         <div className="top-actions">
+          <LanguagePicker compact />
           <button
             className={'icon near-open' + (data.nearby?.active ? ' online' : '')}
-            title="附近通话"
-            aria-label="附近通话"
+            title={tr('附近通话', 'Nearby calls')}
+            aria-label={tr('附近通话', 'Nearby calls')}
             onClick={() => setView('nearby')}
           >
             <PhoneCall />
           </button>
-          <button className="machine" title="设备互联" onClick={() => setView('devices')}>
+          <button
+            className="machine"
+            title={tr('设备互联', 'Device connections')}
+            onClick={() => setView('devices')}
+          >
             <MonitorSmartphone />
-            <span>{data.session.active ? (data.session.clients || 0) + ' 个页面在线' : '本机'}</span>
+            <span>
+              {data.session.active
+                ? (data.session.clients || 0) + tr(' 个页面在线', ' pages online')
+                : tr('本机', 'Local')}
+            </span>
             <i className={'lamp ' + (error ? 'offline' : '')} />
           </button>
           <span className="top-divider" />
           <button className={'mode ' + mode} disabled={running} onClick={() => setView('mode')}>
             <span />
-            {mode === 'demo' ? '演示模式' : '实时模式'}
+            {mode === 'demo' ? tr('演示模式', 'Demo') : tr('实时模式', 'Live')}
             <ChevronDown />
           </button>
           <button
             className="primary new-task"
-            title={running ? '当前任务' : '新建任务'}
+            title={running ? tr('当前任务', 'Current task') : tr('新建任务', 'New task')}
             onClick={firstAction}
           >
             {running ? <Radio /> : <Plus />}
-            <span>{running ? '当前任务' : '新建任务'}</span>
+            <span>{running ? tr('当前任务', 'Current task') : tr('新建任务', 'New task')}</span>
           </button>
         </div>
       </header>
-      <nav className="rail" aria-label="主导航">
-        {nav.map(([id, title, Icon]) => (
+      <nav className="rail" aria-label={tr('主导航', 'Main navigation')}>
+        {nav().map(([id, title, Icon]) => (
           <button
             className={(id === 'home' && !view) || id === view ? 'current' : ''}
             key={id}
@@ -399,11 +430,15 @@ function App() {
           </button>
         ))}
         <div className="rail-space" />
-        <button className="settings-btn" title="设置" onClick={() => setView('settings')}>
+        <button className="settings-btn" title={tr('设置', 'Settings')} onClick={() => setView('settings')}>
           <Settings />
-          <span>设置</span>
+          <span>{tr('设置', 'Settings')}</span>
         </button>
-        <button className="me" title="本地工作区" onClick={() => setView('settings')}>
+        <button
+          className="me"
+          title={tr('本地工作区', 'Local workspace')}
+          onClick={() => setView('settings')}
+        >
           <span>W</span>
         </button>
       </nav>
@@ -418,7 +453,11 @@ function App() {
           team={team}
           task={task}
           openAgent={viewAgent}
-          configure={() => (running ? setNotice('任务运行中，结束后可更换成员') : setView('team'))}
+          configure={() =>
+            running
+              ? setNotice(tr('任务运行中，结束后可更换成员', 'You can change members when this task ends.'))
+              : setView('team')
+          }
           focus={focus}
           toggleFocus={() => setFocus(!focus)}
           still={still}
@@ -427,7 +466,7 @@ function App() {
           <div className="composer-area">
             {(warning || error) && (
               <div className="error inline-error">
-                {warning || error}
+                {diagnostic(warning || error)}
                 <button
                   className="icon"
                   onClick={() => {
@@ -444,7 +483,7 @@ function App() {
                 <div className="chips">
                   {linkParent && (
                     <button onClick={() => setParent(false)}>
-                      引用上次成果 <X />
+                      {tr('引用上次成果', 'Include previous result')} <X />
                     </button>
                   )}
                   {attachments.map((a, i) => (
@@ -464,13 +503,22 @@ function App() {
               <textarea
                 ref={input}
                 rows={2}
-                aria-label="任务内容"
+                aria-label={tr('任务内容', 'Task prompt')}
                 placeholder={
                   running
-                    ? '正在协作，结束后可继续提问…'
+                    ? tr(
+                        '正在协作，结束后可继续提问…',
+                        'Working on your task. Ask a follow-up when it finishes…',
+                      )
                     : mode === 'demo'
-                      ? '描述你的任务，让多个智能体一起协作…'
-                      : '输入任务，发送至已配置的智能体和审计员…'
+                      ? tr(
+                          '描述你的任务，让多个智能体一起协作…',
+                          'Describe a task for your agents to tackle together…',
+                        )
+                      : tr(
+                          '输入任务，发送至已配置的智能体和审计员…',
+                          'Enter a task for the selected agents and reviewers…',
+                        )
                 }
                 value={draft}
                 maxLength={16000}
@@ -500,7 +548,11 @@ function App() {
                     e.currentTarget.value = ''
                   }}
                 />
-                <button className="icon" title="添加图片、音视频或文本" onClick={() => file.current?.click()}>
+                <button
+                  className="icon"
+                  title={tr('添加图片、音视频或文本', 'Attach images, audio, video or text')}
+                  onClick={() => file.current?.click()}
+                >
                   <Paperclip />
                 </button>
                 <span className="spacer" />
@@ -508,38 +560,50 @@ function App() {
                   className="input-option"
                   disabled={running}
                   onClick={() => setView('team')}
-                  title="选择智能体"
+                  title={tr('选择智能体', 'Select agents')}
                 >
                   <Users />
-                  <span>{draftTeam.length} 个智能体</span>
+                  <span>
+                    {draftTeam.length} {tr('个智能体', 'agents')}
+                  </span>
                   <ChevronDown />
                 </button>
                 <button
                   className="input-option"
                   disabled={running}
                   onClick={() => setView('rounds')}
-                  title="设置审计上限"
+                  title={tr('设置审计上限', 'Set review limit')}
                 >
                   <ShieldCheck />
-                  <span>{rounds} 轮审计</span>
+                  <span>
+                    {rounds} {tr('轮审计', rounds === 1 ? 'review' : 'reviews')}
+                  </span>
                   <ChevronDown />
                 </button>
                 <button
                   className="input-option tools-btn"
                   onClick={() => setView('library')}
-                  title="MCP 工具与技能"
+                  title={tr('MCP 工具与技能', 'MCP tools and skills')}
                 >
                   <Boxes />
-                  <span>工具</span>
+                  <span>{tr('工具', 'Tools')}</span>
                 </button>
                 <div className="rail-space" />
-                <button className="icon" title="录制语音" onClick={() => setView('mic')}>
+                <button
+                  className="icon"
+                  title={tr('录制语音', 'Record audio')}
+                  onClick={() => setView('mic')}
+                >
                   <Mic />
                 </button>
                 {running ? (
                   <button
                     className="send stop"
-                    title={data.runningId === which ? '停止任务' : '查看运行中的任务'}
+                    title={
+                      data.runningId === which
+                        ? tr('停止任务', 'Stop task')
+                        : tr('查看运行中的任务', 'View running task')
+                    }
                     onClick={() =>
                       void action(async () => {
                         if (data.runningId !== which) {
@@ -556,12 +620,12 @@ function App() {
                 ) : (
                   <button
                     className="send"
-                    title="发送任务 (Enter)"
-                    aria-label="发送任务"
+                    title={tr('发送任务 (Enter)', 'Send task (Enter)')}
+                    aria-label={tr('发送任务', 'Send task')}
                     onClick={() => {
                       if (!draft.trim()) {
                         input.current?.focus()
-                        setNotice('请输入任务内容')
+                        setNotice(tr('请输入任务内容', 'Enter a task'))
                       } else void send()
                     }}
                     disabled={pending}
@@ -594,14 +658,14 @@ function App() {
           />
           <button
             className="open-feed soft"
-            title="打开协作动态"
+            title={tr('打开协作动态', 'Open activity')}
             onClick={() => {
               collapse(false)
               setMobileFeed(true)
             }}
           >
             <PanelRightOpen />
-            <span>动态</span>
+            <span>{tr('动态', 'Activity')}</span>
           </button>
         </>
       )}
@@ -658,7 +722,7 @@ function App() {
               library={() => setView('library')}
               start={() => {
                 if (running) {
-                  warn('请先结束正在进行的任务')
+                  warn(tr('请先结束正在进行的任务', 'Stop the current task first'))
                   return
                 }
                 setMode('live')
@@ -698,18 +762,20 @@ function App() {
                 </div>
                 <span className="row">
                   <ShieldCheck size={16} />
-                  {member.auditorName} 审计
+                  {member.auditorName} {tr('审计', 'Audit')}
                 </span>
               </div>
               {!running && (
                 <button className="soft" onClick={() => setView('team')}>
-                  调整成员与分工
+                  {tr('调整成员与分工', 'Edit members and roles')}
                 </button>
               )}
               {assistantEvents.map((e, i) => (
                 <EventItem key={i} member={member} event={e} />
               ))}
-              {!assistantEvents.length && <p className="muted">这位成员尚未发言。</p>}
+              {!assistantEvents.length && (
+                <p className="muted">{tr('这位成员尚未发言。', 'This member has not contributed yet.')}</p>
+              )}
             </div>
           )}
           {view === 'detail' && detail && (
@@ -722,7 +788,7 @@ function App() {
                 <CopyButton text={task.result} />
                 <button className="soft" onClick={() => download(task.result, task.title)}>
                   <Download />
-                  导出
+                  {tr('导出', 'Export')}
                 </button>
               </div>
             </div>
@@ -739,9 +805,12 @@ function App() {
                       <b>{shortTitle(t.title)}</b>
                       <p>
                         {t.id === 'example'
-                          ? '内置示例'
-                          : new Date(t.createdAt).toLocaleDateString() + ' ' + clock(t.createdAt)}{' '}
-                        · {t.mode === 'demo' ? '演示' : '实时'} · {statuses[t.status]}
+                          ? tr('内置示例', 'Built-in example')
+                          : new Date(t.createdAt).toLocaleDateString(locale()) +
+                            ' ' +
+                            clock(t.createdAt)}{' '}
+                        · {t.mode === 'demo' ? tr('演示', 'Demo') : tr('实时', 'Live')} ·{' '}
+                        {statuses()[t.status]}
                       </p>
                     </div>
                     {which === t.id && <Check />}
@@ -767,43 +836,59 @@ function App() {
               <div className="row">
                 <img src="/logo.svg" width="34" alt="" />
                 <h3>AIHook Shell</h3>
-                <small>v0.4.0 · 本地工作区</small>
+                <small>{tr('v0.5.0 · 本地工作区', 'v0.5.0 · Local workspace')}</small>
               </div>
+              <LanguagePicker />
               <button
                 className="choice"
                 onClick={() => {
-                  localStorage.setItem('still', still ? '0' : '1')
+                  try {
+                    localStorage.setItem('still', still ? '0' : '1')
+                  } catch {
+                    /* Session only. */
+                  }
                   setStill(!still)
                 }}
               >
                 <div className="flex">
-                  <b>减少动态效果</b>
-                  <p>暂停万花筒自转和连线动画。</p>
+                  <b>{tr('减少动态效果', 'Reduce motion')}</b>
+                  <p>
+                    {tr('暂停万花筒自转和连线动画。', 'Pause the kaleidoscope and connection animations.')}
+                  </p>
                 </div>
                 <Tick on={still} />
               </button>
               <button className="choice" onClick={() => setView('mode')}>
                 <Radio />
-                <b className="flex">运行模式</b>
-                {mode === 'demo' ? '演示' : '实时'}
+                <b className="flex">{tr('运行模式', 'Run mode')}</b>
+                {mode === 'demo' ? tr('演示', 'Demo') : tr('实时', 'Live')}
                 <ArrowRight />
               </button>
-              <h3>使用提示</h3>
+              <h3>{tr('使用提示', 'Tips')}</h3>
               <p className="muted">
-                按 / 聚焦输入框，Enter 发送，Shift + Enter 换行。可拖放或粘贴图片，文本附件共限 60000
-                字符，媒体共限 9 MiB。支持媒体的模型才会收到原文件。
+                {tr(
+                  '按 / 聚焦输入框，Enter 发送，Shift + Enter 换行。可拖放或粘贴图片，文本附件共限 60000 字符，媒体共限 9 MiB。支持媒体的模型才会收到原文件。',
+                  'Press / to focus the prompt, Enter to send and Shift + Enter for a new line. Drop or paste images. Text is limited to 60,000 characters and media to 9 MiB. Only compatible models receive the original files.',
+                )}
               </p>
               <p className="muted">
-                连接和密钥随本地服务退出而清除。任务内容、成果、技能和评论保存在本机 .aihook
-                目录，可从历史和工具库中删除。演示采用脚本，不读取附件或执行技能。
+                {tr(
+                  '连接和密钥随本地服务退出而清除。任务内容、成果、技能和评论保存在本机，可从历史和工具库中删除。演示采用脚本，不读取附件或执行技能。',
+                  'Connections and keys are cleared when the service exits. Tasks, results, skills and comments stay on this computer. Remove them in History or Library. The scripted demo ignores attachments and skills.',
+                )}
               </p>
             </div>
           )}
           {view === 'confirm' && (
             <div className="stack">
               <p>
-                任务、所选技能、可用附件及协作内容将发往下列连接。审计上限 {rounds} 轮，整个流程最多发起{' '}
-                {(draftTeam.length * 4 + 1) * rounds} 次智能体调用，可能产生费用。
+                {tr(
+                  '任务、所选技能、可用附件及协作内容将发往下列连接。审计上限',
+                  'The following connections will receive the task, selected skills, supported files and discussion. Limit of',
+                )}{' '}
+                {rounds} {tr('轮，整个流程最多发起', 'review rounds and up to')}{' '}
+                {(draftTeam.length * 4 + 1) * rounds}{' '}
+                {tr('次智能体调用，可能产生费用。', 'agent calls. Charges may apply.')}
               </p>
               {recipients.map((e) => (
                 <div key={e.id} className="entry">
@@ -811,7 +896,7 @@ function App() {
                   <div className="flex">
                     <b>{e.name}</b>
                     <p>
-                      {e.url || '本地 CLI'} · {e.model}
+                      {e.url || tr('本地 CLI', 'Local CLI')} · {e.model}
                     </p>
                   </div>
                 </div>
@@ -819,25 +904,35 @@ function App() {
               {task?.mode === 'live' && task.result && (
                 <button className="choice" onClick={() => setParent(!linkParent)}>
                   <Tick on={linkParent} />
-                  附上当前任务和成果作为上下文
+                  {tr('附上当前任务和成果作为上下文', 'Include the current task and result as context')}
                 </button>
               )}
               {!!attachments.some((a) => a.dataUrl) && (
                 <p className="warn">
-                  图片发送至支持图片的 API 接口，音视频仅发送至 Gemini API。其他连接只收到文件名和类型。
+                  {tr(
+                    '图片发送至支持图片的 API 接口，音视频仅发送至 Gemini API。其他连接只收到文件名和类型。',
+                    'Compatible APIs receive images. Only the Gemini API receives audio and video. Other connections see file names and types.',
+                  )}
                 </p>
               )}
               {!!unsupported.length && (
                 <p className="warn">
-                  当前团队无法读取这些媒体的原始数据，请补充文字说明或更换连接。
-                  {unsupported.map((a) => a.name).join('、')}
+                  {tr(
+                    '当前团队无法读取这些媒体的原始数据，请补充文字说明或更换连接。',
+                    'These files need a compatible connection or a text description. ',
+                  )}
+                  {unsupported.map((a) => a.name).join(tr('、', ', '))}
                 </p>
               )}
               <p className="muted">
-                任一连接提示余额或可用 token 耗尽时停止任务，不切换账号。已经发出的请求仍可能计费。
+                {tr(
+                  '任一连接提示余额或可用 token 耗尽时停止任务，不切换账号。已经发出的请求仍可能计费。',
+                  'The task stops if a connection reports exhausted credits or tokens. Accounts never switch automatically. Requests already sent may still incur charges.',
+                )}
               </p>
               <button className="primary" disabled={pending} onClick={() => send(true)}>
-                {pending ? <Wait /> : <ArrowUp />}确认并开始协作
+                {pending ? <Wait /> : <ArrowUp />}
+                {tr('确认并开始协作', 'Confirm and start')}
               </button>
             </div>
           )}

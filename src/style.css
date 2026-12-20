@@ -1923,3 +1923,123 @@ pre {
   text-overflow: ellipsis;
   color: #cbbdff;
 }
+
+/* Keep a native, keyboard-accessible picker in the toolbar and in Settings. */
+.top-actions label.language-quick,
+.stack label.language-choice {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.top-actions label.language-quick {
+  position: relative;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 9px;
+  color: #c0bbd4;
+  font-size: 12px;
+  gap: 5px;
+}
+.language-quick select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.language-quick:hover {
+  background: #242632;
+}
+.language-quick:focus-within {
+  outline: 2px solid #b4a1ff;
+}
+.language-choice select {
+  width: auto;
+  max-width: 65%;
+}
+:lang(en) .node-audit {
+  gap: 4px;
+}
+:lang(en) .node small {
+  font-size: 11px;
+}
+:lang(en) .rail button {
+  font-size: 11px;
+}
+:lang(en) .side-head button {
+  padding-inline: 6px;
+}
+:lang(en) .side-head button:not(.icon) {
+  white-space: nowrap;
+}
+:lang(en) .input-option {
+  gap: 5px;
+}
+:lang(en) .stack p,
+:lang(en) .rich {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 860px) {
+  .top-actions label.language-quick {
+    padding: 0 4px;
+  }
+  .language-quick span {
+    display: none;
+  }
+  :lang(en) .rail button {
+    font-size: 10px;
+  }
+}
+.topbar {
+  min-width: 0;
+}
+.top-actions {
+  flex: none;
+}
+@media (max-width: 420px) {
+  .topbar {
+    padding-inline: 10px;
+    gap: 7px;
+  }
+  .top-actions {
+    gap: 4px;
+  }
+  .task-title span {
+    max-width: calc(100vw - 250px);
+  }
+  :lang(en) .segments.views button {
+    padding-inline: 6px;
+  }
+  :lang(en) .open-feed {
+    padding-inline: 7px;
+  }
+  :lang(en) .network-summary {
+    font-size: 10px;
+    gap: 6px;
+  }
+}
+:lang(en) .preset-grid .choice b,
+:lang(en) .members .choice b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+@media (max-width: 980px) {
+  html:lang(en) .app:not(.focus) .view-tools {
+    padding-right: 103px;
+  }
+}
+@media (max-width: 700px) {
+  html:lang(en) .app:not(.focus) .view-tools {
+    padding-right: 92px;
+  }
+}
+@media (max-width: 360px) {
+  :lang(en) .node strong {
+    font-size: 10px;
+  }
+  :lang(en) .members {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

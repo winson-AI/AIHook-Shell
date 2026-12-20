@@ -16,9 +16,9 @@ final class Dictation: ObservableObject {
     private var timeout: Task<Void, Never>?
     private var ticket = UUID()
 
-    func start(update: @escaping (String) -> Void, report: @escaping (String) -> Void) {
+    func start(language: AppLanguage, update: @escaping (String) -> Void, report: @escaping (String) -> Void) {
         guard phase == .idle else { return }
-        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")),
+        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: language.speechID)),
               recognizer.supportsOnDeviceRecognition, recognizer.isAvailable else {
             report("本机普通话识别不可用，可改用键盘打字或系统听写。")
             return

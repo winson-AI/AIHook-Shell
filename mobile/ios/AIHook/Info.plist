@@ -2,6 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <key>CFBundleDevelopmentRegion</key><string>$(DEVELOPMENT_LANGUAGE)</string>
   <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
   <key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
   <key>CFBundleDisplayName</key><string>AIHook</string>
@@ -14,11 +15,11 @@
     <key>CFBundleURLName</key><string>local.aihook.nearby</string>
     <key>CFBundleURLSchemes</key><array><string>aihook</string></array>
   </dict></array>
-  <key>NSLocalNetworkUsageDescription</key><string>在同一 Wi-Fi 下发现 AIHook 并与受邀设备通话。</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Find AIHook hosts and call invited devices on the same Wi-Fi network.</string>
   <key>NSBonjourServices</key><array><string>_aihook._tcp</string></array>
-  <key>NSMicrophoneUsageDescription</key><string>在设备通话中发送你的声音，或在点击语音输入时将普通话转成草稿。</string>
-  <key>NSSpeechRecognitionUsageDescription</key><string>将你的普通话在本机识别为可编辑的文字，确认后才发送。</string>
-  <key>NSCameraUsageDescription</key><string>扫描桌面 AIHook 显示的入会二维码。</string>
+  <key>NSMicrophoneUsageDescription</key><string>Send your voice in device calls or create a draft when you tap Voice input.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Transcribe speech on this device. Review and send the text yourself.</string>
+  <key>NSCameraUsageDescription</key><string>Scan the AIHook invitation QR code on your computer.</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>UILaunchScreen</key><dict/>
   <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>

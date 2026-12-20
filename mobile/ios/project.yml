@@ -2,14 +2,14 @@ name: AIHook
 options:
   deploymentTarget:
     iOS: "17.0"
-  developmentLanguage: zh-Hans
+  developmentLanguage: en
   createIntermediateGroups: true
 settings:
   base:
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1,2"
-    MARKETING_VERSION: 1.0.0
-    CURRENT_PROJECT_VERSION: 1
+    MARKETING_VERSION: 0.5.0
+    CURRENT_PROJECT_VERSION: 2
     SUPPORTS_MACCATALYST: NO
 targets:
   AIHook:
@@ -31,11 +31,22 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
     dependencies:
       - target: AIHook
+  AIHookUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.aihook.nearby.uitests
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: AIHook
 schemes:
   AIHook:
     build:
       targets:
         AIHook: all
         AIHookTests: [test]
+        AIHookUITests: [test]
     test:
-      targets: [AIHookTests]
+      targets: [AIHookTests, AIHookUITests]

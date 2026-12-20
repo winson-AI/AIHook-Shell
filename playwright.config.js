@@ -8,6 +8,7 @@ export default defineConfig({
   timeout: 30000,
   reporter: 'line',
   use: {
+    locale: 'zh-CN',
     baseURL: 'http://127.0.0.1:4388',
     channel: process.env.PW_CHANNEL || 'chrome',
     reducedMotion: 'reduce',

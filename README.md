@@ -4,18 +4,31 @@
 
 把 **2 到 6 个智能体**放到同一个任务里。你可以让不同服务商、不同账号或本机模型各出一份方案，为每位成员指定独立审计员，讨论分歧并反复修改，最后导出合并稿和审计记录。适合比较技术方案、审阅文档、规划行程等需要多方判断的任务。
 
-## 下载与安装 v0.4.0
+## 下载与安装 v0.5.0
 
-**[全部文件与更新说明](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.4.0)** · [SHA-256 校验清单](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/SHA256SUMS.txt) · [两分钟演示](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4)
+**[全部文件与更新说明](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.5.0)** · [SHA-256 校验清单](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/SHA256SUMS.txt) · [两分钟演示](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4)
 
 | 平台 | 下载 | 安装与启动 |
 | --- | --- | --- |
-| macOS | [Apple 芯片](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Shell-0.4.0-macOS-arm64.zip) · [Intel](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Shell-0.4.0-macOS-x64.zip) | 完整解压，双击 `AIHook.command`。 |
-| Windows | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Shell-0.4.0-Windows-x64.zip) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Shell-0.4.0-Windows-arm64.zip) | 选择「全部解压」，在解压目录双击 `AIHook.cmd`。 |
-| Linux（glibc） | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Shell-0.4.0-Linux-x64.tar.gz) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Shell-0.4.0-Linux-arm64.tar.gz) | 解压后在目录中打开终端，运行 `./AIHook.sh`。 |
-| Android 8.0+ | [正式签名通用 APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Nearby-0.4.0-Android.apk) | 在手机打开 APK，按提示安装「AIHook 附近」。旧调试版签名不同，如遇冲突先备份再卸载旧版。[安装与升级](mobile/android/README.md) |
-| HarmonyOS 6.0.1+ | [DevEco 工程 ZIP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Nearby-0.4.0-HarmonyOS-Project.zip) · [未签名 HAP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Nearby-0.4.0-HarmonyOS-unsigned.hap) | **需要签名，无法直接安装。** 解压工程，用 DevEco Studio 为目标手机配置签名并运行。HAP 仅供已有签名环境的开发者使用。[签名与安装](mobile/harmony/README.md) |
-| iOS / iPadOS 17+ | [Xcode 工程](mobile/ios/) | 在 Mac 上选择自己的开发团队并签名运行。[安装指南](mobile/ios/README.md) |
+| macOS | [Apple 芯片](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Shell-0.5.0-macOS-arm64.zip) · [Intel](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Shell-0.5.0-macOS-x64.zip) | 完整解压，双击 `AIHook.command`。 |
+| Windows | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Shell-0.5.0-Windows-x64.zip) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Shell-0.5.0-Windows-arm64.zip) | 选择「全部解压」，在解压目录双击 `AIHook.cmd`。 |
+| Linux（glibc） | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Shell-0.5.0-Linux-x64.tar.gz) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Shell-0.5.0-Linux-arm64.tar.gz) | 解压后在目录中打开终端，运行 `./AIHook.sh`。 |
+| Android 8.0+ | [正式签名通用 APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Nearby-0.5.0-Android.apk) | 在手机打开 APK，按提示安装「AIHook 附近」。旧调试版签名不同，如遇冲突先备份再卸载旧版。[安装与升级](mobile/android/README.md) |
+| HarmonyOS 6.0.1+ | [DevEco 工程 ZIP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Nearby-0.5.0-HarmonyOS-Project.zip) · [未签名 HAP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Nearby-0.5.0-HarmonyOS-unsigned.hap) | **需要签名，无法直接安装。** 解压工程，用 DevEco Studio 为目标手机配置签名并运行。HAP 仅供已有签名环境的开发者使用。[签名与安装](mobile/harmony/README.md) |
+| iOS / iPadOS 17+ | [Xcode 工程](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Nearby-0.5.0-iOS-Project.zip) · [模拟器应用](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Nearby-0.5.0-iOS-Simulator.zip) | 真机需在 Xcode 签名。模拟器包只适用于 Mac 上的 iOS 模拟器。[安装指南](mobile/ios/README.md) |
+
+### 切换语言
+
+首次启动时，桌面工作台跟随浏览器的首选语言，手机端跟随系统语言。中文地区设置显示简体中文，其他语言显示英文。选择会保存在当前浏览器或设备。选择「跟随系统」即可恢复自动切换。
+
+| 客户端 | 语言入口 |
+| --- | --- |
+| 桌面 | 顶栏的翻译图标，或「设置 → 语言」 |
+| Android | 右上角的「中」或「EN」菜单 |
+| iPhone / iPad | 右上角的地球图标 |
+| HarmonyOS | 页面顶部的语言选项 |
+
+切换语言会立即更新界面，并保留草稿、设备名和消息原文。新任务按提交时的语言生成演示内容和协作指令。已保存的成果和审计记录保留原文。中英文听写与朗读取决于设备上的语音服务和语言包。
 
 ### 第一次使用
 
@@ -30,7 +43,7 @@
 
 - 跨平台可用在线 API、A2A、MCP、Skills 和本机 Ollama。直接调用已登录的 CLI 适用于 macOS 和 Linux，已安装桌面应用检测适用于 macOS。
 - 附近通话使用临时证书。macOS 使用系统 OpenSSL 和 Bonjour 广播，其他平台请用邀请链接加入。Linux 需在 `/usr/bin/openssl` 提供 OpenSSL 3 或更高版本。Windows 需先把 `AIHOOK_OPENSSL` 设置为受信任的 OpenSSL 3 或更高版本可执行文件的绝对路径。
-- 本版在 Apple 芯片 Mac 上验证桌面启动，在 Android 模拟器上验证 APK 安装和升级。Windows、Linux 和 Intel Mac 包尚未在对应系统实机运行。鸿蒙工程已验证可构建，调试签名仅对授权设备生效，详见[华为分发说明](https://developer.huawei.com/consumer/cn/doc/App/agc-help-releasefaq-0000001110342644/)。
+- 本版在 Apple 芯片 Mac、Android 模拟器、iOS 模拟器及鸿蒙真机上验证了语言切换。Windows、Linux 和 Intel Mac 包尚未在对应系统实机运行。鸿蒙工程已验证可构建，调试签名仅对授权设备生效，详见[华为分发说明](https://developer.huawei.com/consumer/cn/doc/App/agc-help-releasefaq-0000001110342644/)。
 
 ## 看一次完整协作
 
@@ -123,7 +136,7 @@ npm start
 
 - `npm test` 运行服务端单元和集成测试。测试使用临时目录、回环服务和 CLI 替身。
 - `npm run build && npm run test:ui` 使用已安装的 Chrome 运行 Playwright 浏览器测试，默认测试端口为 4388。测试使用临时数据目录，不会使用真实模型账号或设备。
-- 在 macOS 或 Linux 用 `npm run build && python3 scripts/package-desktop.py` 生成桌面便携包。脚本从 Node.js 官网下载六种运行时并校验 SHA-256，产物位于 `.aihook/release-v0.4.0/assets/`。
+- 在 macOS 或 Linux 用 `npm run build && python3 scripts/package-desktop.py` 生成桌面便携包。脚本从 Node.js 官网下载六种运行时并校验 SHA-256，产物位于 `.aihook/release-v0.5.0/assets/`。
 - 如需包含源码的本地开发包，先准备 Android 调试 APK，再运行 `npm run build && python3 scripts/package.py`。脚本只收录项目源代码、说明、静态页面、移动端项目、调试 APK 和桌面生产依赖。鸿蒙工程仅附未配置签名的模板，本机调试 HAP、开发证书和自检音频不随包分发。
 
 界面图标包含 [Lobe Icons](https://github.com/lobehub/lobe-icons) 和 [Lucide](https://lucide.dev/)。第三方开源许可见 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)。

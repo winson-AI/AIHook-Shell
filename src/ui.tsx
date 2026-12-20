@@ -1,3 +1,5 @@
+import { diagnostic } from './diagnostics'
+import { tr } from './i18n'
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import {
   X,
@@ -76,23 +78,24 @@ export function Logo({ name, size = 24, tile = false }: { name: string; size?: n
     </span>
   )
 }
-export const panels = {
-  team: [Users, '团队编排'],
-  local: [ScanLine, '本机智能体'],
-  accounts: [Bot, '智能体连接'],
-  devices: [Cable, '设备互联'],
-  nearby: [PhoneCall, '附近通话'],
-  history: [History, '任务历史'],
-  library: [BookOpen, '工具与技能'],
-  settings: [Settings2, '工作台设置'],
-  agent: [Network, '智能体详情'],
-  detail: [MessageCircle, '协作详情'],
-  mode: [Radio, '运行模式'],
-  rounds: [ShieldCheck, '审计设置'],
-  activity: [Bolt, '协作记录'],
-  mic: [Mic, '语音输入'],
-  confirm: [Radio, '确认实时协作'],
-} as const
+const panels = () =>
+  ({
+    team: [Users, tr('团队编排', 'Team')],
+    local: [ScanLine, tr('本机智能体', 'Local agents')],
+    accounts: [Bot, tr('智能体连接', 'Agent connections')],
+    devices: [Cable, tr('设备互联', 'Device connections')],
+    nearby: [PhoneCall, tr('附近通话', 'Nearby calls')],
+    history: [History, tr('任务历史', 'Task history')],
+    library: [BookOpen, tr('工具与技能', 'Tools and skills')],
+    settings: [Settings2, tr('工作台设置', 'Workspace settings')],
+    agent: [Network, tr('智能体详情', 'Agent details')],
+    detail: [MessageCircle, tr('协作详情', 'Discussion details')],
+    mode: [Radio, tr('运行模式', 'Run mode')],
+    rounds: [ShieldCheck, tr('审计设置', 'Review settings')],
+    activity: [Bolt, tr('协作记录', 'Activity log')],
+    mic: [Mic, tr('语音输入', 'Voice input')],
+    confirm: [Radio, tr('确认实时协作', 'Confirm live task')],
+  }) as const
 export function Modal({
   view,
   close,
@@ -105,7 +108,7 @@ export function Modal({
   wide?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  const [Icon, label] = panels[view]
+  const [Icon, label] = panels()[view]
   useEffect(() => {
     const d = ref.current!
     d.showModal()
@@ -127,7 +130,7 @@ export function Modal({
         <header>
           <Icon size={19} />
           <h2>{label}</h2>
-          <button className="icon" aria-label="关闭" onClick={close}>
+          <button className="icon" aria-label={tr('关闭', 'Close')} onClick={close}>
             <X />
           </button>
         </header>
@@ -140,7 +143,7 @@ export function ErrorBox({ error }: { error: string }) {
   return error ? (
     <div role="alert" className="error">
       <CircleAlert size={16} />
-      {error}
+      {diagnostic(error)}
     </div>
   ) : null
 }
@@ -150,4 +153,7 @@ export function Wait() {
 export function Tick({ on }: { on: boolean }) {
   return <span className={'tick ' + (on ? 'on' : '')}>{on && <Check size={14} />}</span>
 }
-export const getError = (err: unknown) => (err instanceof Error ? err.message : '无法完成操作，请重试。')
+export const getError = (err: unknown) =>
+  err instanceof Error
+    ? err.message
+    : tr('无法完成操作，请重试。', 'Could not complete the action. Try again.')

@@ -1,0 +1,4 @@
+"NSLocalNetworkUsageDescription" = "在同一 Wi-Fi 下发现 AIHook 并与受邀设备通话。";
+"NSMicrophoneUsageDescription" = "在设备通话中发送你的声音，或在点击语音输入时将语音转成草稿。";
+"NSSpeechRecognitionUsageDescription" = "将你的语音在本机识别为可编辑的文字，确认后才发送。";
+"NSCameraUsageDescription" = "扫描桌面 AIHook 显示的入会二维码。";

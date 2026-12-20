@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 import { useState } from 'react'
 import { Check, ChevronRight, CirclePlus, Link2, Radio, ShieldCheck, Users } from 'lucide-react'
 import { type Agent, type Mode, roles, teamFor } from './model'
@@ -29,18 +30,26 @@ export function TeamPanel({
   return (
     <div className="stack">
       <div className="row spread">
-        <h3>协作成员 · {members.length} / 6</h3>
+        <h3>
+          {tr('协作成员 ·', 'Team ·')} {members.length} / 6
+        </h3>
         {mode === 'live' && (
           <button className="link" onClick={connect}>
             <CirclePlus />
-            添加连接
+            {tr('添加连接', 'Add connection')}
           </button>
         )}
       </div>
       <p className="muted">
         {mode === 'demo'
-          ? '正在使用模拟成员，切换到实时模式可使用自己的账号。'
-          : '选择 2 至 6 个连接。第一位成员负责汇总，建议采用不同的服务商交叉审计。'}
+          ? tr(
+              '正在使用模拟成员，切换到实时模式可使用自己的账号。',
+              'These are demo agents. Switch to live mode to use your accounts.',
+            )
+          : tr(
+              '选择 2 至 6 个连接。第一位成员负责汇总，建议采用不同的服务商交叉审计。',
+              'Choose 2–6 connections. The first agent merges proposals. Use different providers for independent reviews.',
+            )}
       </p>
       <div className="members">
         {pool.map((a) => {
@@ -63,7 +72,7 @@ export function TeamPanel({
         <>
           <h3 className="row">
             <ShieldCheck />
-            角色与审计员
+            {tr('角色与审计员', 'Roles and reviewers')}
           </h3>
           <div className="member-table">
             {members.map((m, i) => (
@@ -73,16 +82,16 @@ export function TeamPanel({
                   <b>{m.name}</b>
                 </div>
                 <input
-                  aria-label={m.name + ' 分工'}
+                  aria-label={m.name + tr(' 分工', ' role')}
                   maxLength={40}
                   value={m.role}
-                  placeholder={roles[i]}
+                  placeholder={roles()[i]}
                   onChange={(e) =>
                     setMembers(members.map((o, j) => (j === i ? { ...o, role: e.target.value } : o)))
                   }
                 />
                 <select
-                  aria-label={m.name + ' 的审计员'}
+                  aria-label={m.name + tr(' 的审计员', ' reviewer')}
                   value={m.auditorId}
                   onChange={(e) =>
                     setMembers(
@@ -102,7 +111,7 @@ export function TeamPanel({
                     .filter((a) => a.id !== m.id)
                     .map((a) => (
                       <option key={a.id} value={a.id}>
-                        {a.name} 审计
+                        {a.name} {tr('审计', '· Reviewer')}
                       </option>
                     ))}
                 </select>
@@ -114,10 +123,10 @@ export function TeamPanel({
       <button
         className="primary"
         disabled={members.length < 2}
-        onClick={() => save(members.map((m, i) => ({ ...m, role: m.role.trim() || roles[i] })))}
+        onClick={() => save(members.map((m, i) => ({ ...m, role: m.role.trim() || roles()[i] })))}
       >
         <Check />
-        应用到下一次协作
+        {tr('应用到下一次协作', 'Apply to next task')}
       </button>
     </div>
   )
@@ -138,22 +147,34 @@ export function ModePanel({
       <button className={'choice ' + (mode === 'demo' ? 'on' : '')} onClick={() => change('demo')}>
         <Users />
         <div>
-          <b>演示模式</b>
-          <p>使用内置脚本模拟协作，无需账号，不调用外部模型。</p>
+          <b>{tr('演示模式', 'Demo')}</b>
+          <p>
+            {tr(
+              '使用内置脚本模拟协作，无需账号，不调用外部模型。',
+              'Try a scripted session offline. No account or external model required.',
+            )}
+          </p>
         </div>
         <Tick on={mode === 'demo'} />
       </button>
       <button className={'choice ' + (mode === 'live' ? 'on' : '')} onClick={() => change('live')}>
         <Radio />
         <div>
-          <b>实时模式 · {count} 个连接</b>
-          <p>使用自己的 CLI 或 API 账号。提交后，多轮请求可能产生费用。</p>
+          <b>
+            {tr('实时模式 ·', 'Live ·')} {count} {tr('个连接', 'connections')}
+          </b>
+          <p>
+            {tr(
+              '使用自己的 CLI 或 API 账号。提交后，多轮请求可能产生费用。',
+              'Use your own CLI or API accounts. Multiple rounds may incur charges.',
+            )}
+          </p>
         </div>
         <Tick on={mode === 'live'} />
       </button>
       <button className="soft" onClick={connect}>
         <Link2 />
-        管理智能体连接 <ChevronRight />
+        {tr('管理智能体连接', 'Manage agents')} <ChevronRight />
       </button>
     </div>
   )
@@ -161,16 +182,20 @@ export function ModePanel({
 export function RoundsPanel({ rounds, change }: { rounds: number; change: (n: number) => void }) {
   return (
     <div className="stack">
-      <h3>最多审计轮数</h3>
+      <h3>{tr('最多审计轮数', 'Review limit')}</h3>
       <div className="row">
         {[1, 2, 3].map((n) => (
           <button key={n} className={'choice flex ' + (rounds === n ? 'on' : '')} onClick={() => change(n)}>
-            {n} 轮<Tick on={rounds === n} />
+            {n} {tr('轮', n === 1 ? 'round' : 'rounds')}
+            <Tick on={rounds === n} />
           </button>
         ))}
       </div>
       <p className="muted">
-        每轮先交叉讨论，再由指定审计员核对证据。汇总稿还会接受终审。任一项未通过会进入修订，达到上限后保留草稿并标记待复核。
+        {tr(
+          '每轮先交叉讨论，再由指定审计员核对证据。汇总稿还会接受终审。任一项未通过会进入修订，达到上限后保留草稿并标记待复核。',
+          'Each round includes a discussion and an independent review. The merged result gets a final check. Failed reviews trigger revisions. At the limit, unresolved drafts are flagged for review.',
+        )}
       </p>
     </div>
   )

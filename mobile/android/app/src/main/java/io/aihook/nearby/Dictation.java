@@ -25,13 +25,13 @@ final class Dictation implements RecognitionListener {
     }
 
     @TargetApi(31)
-    void start(Context context) {
+    void start(Context context, String languageTag) {
         try {
             recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context);
             recognizer.setRecognitionListener(this);
             recognizer.startListening(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
                     .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true));
         } catch (RuntimeException failure) { completion.accept(""); }
     }

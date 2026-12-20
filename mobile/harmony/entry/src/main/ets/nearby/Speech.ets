@@ -5,6 +5,10 @@ import { BusinessError } from '@kit.BasicServicesKit'
 // remote service or download a missing language pack.
 const OFFLINE: number = 1
 
+function errorCode(code: number): string {
+  return Number.isInteger(code) ? ' (' + code + ')' : ''
+}
+
 export class Speech {
   private sequence: number = 0
   private asr?: speechRecognizer.SpeechRecognitionEngine
@@ -23,7 +27,7 @@ export class Speech {
   }
 
   // Only update an editable draft. The caller handles explicit submission.
-  async listen(draft: (text: string) => void, onError: (message: string) => void,
+  async listen(locale: string, draft: (text: string) => void, onError: (message: string) => void,
     onDone: () => void, sample?: Uint8Array, onReady?: () => void): Promise<void> {
     this.silence()
     this.cancel()
@@ -37,7 +41,7 @@ export class Speech {
     }
     this.timer = setTimeout(() => fail('语音服务启动超时，请使用键盘输入。'), 10000)
     try {
-      const engine = await speechRecognizer.createEngine({ language: 'zh-CN', online: OFFLINE })
+      const engine = await speechRecognizer.createEngine({ language: locale, online: OFFLINE })
       if (id !== this.listeningId) {
         engine.shutdown()
         return
@@ -62,7 +66,7 @@ export class Speech {
               chunk.set(input.subarray(offset, offset + 640))
               offset += 640
               try { engine.writeAudio(session, chunk) }
-              catch (e) { fail('提交音频失败（' + (e as BusinessError).code + '）') }
+              catch (e) { fail('提交音频失败。' + errorCode((e as BusinessError).code)) }
             }, 20)
           }
         },
@@ -81,7 +85,7 @@ export class Speech {
           if (!received) onError('未识别到语音，请再试一次或使用键盘。')
         },
         onError: (session: string, code: number, message: string): void => {
-          fail('本机普通话识别失败（' + code + '），请检查麦克风或使用键盘。')
+          fail('本机听写失败，请检查麦克风或使用键盘。' + errorCode(code))
         }
       }
       engine.setListener(listener)
@@ -92,7 +96,7 @@ export class Speech {
       }
       engine.startListening(options)
     } catch (e) {
-      fail('本机普通话识别不可用（' + (e as BusinessError).code + '），请使用键盘输入。')
+      fail('本机普通话识别不可用，请使用键盘输入。' + errorCode((e as BusinessError).code))
     }
   }
 
@@ -136,7 +140,7 @@ export class Speech {
     if (done) done()
   }
 
-  async speak(text: string, onError: (message: string) => void, onDone: () => void, played?: () => void): Promise<void> {
+  async speak(locale: string, text: string, onError: (message: string) => void, onDone: () => void, played?: () => void): Promise<void> {
     this.cancel()
     this.silence()
     const id = this.nextId()
@@ -145,10 +149,10 @@ export class Speech {
     const fail = (code: number): void => {
       if (this.speakingId !== id) return
       this.silence()
-      onError('本机朗读不可用（' + code + '），请检查离线中文语音包。')
+      onError('本机朗读不可用，请检查离线中文语音包。' + errorCode(code))
     }
     try {
-      const engine = await textToSpeech.createEngine({ language: 'zh-CN', person: 0, online: OFFLINE })
+      const engine = await textToSpeech.createEngine({ language: locale, person: 0, online: OFFLINE })
       if (this.speakingId !== id) {
         engine.shutdown()
         return

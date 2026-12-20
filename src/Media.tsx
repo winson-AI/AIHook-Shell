@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 import { useEffect, useRef, useState } from 'react'
 import { Mic, Paperclip, Square, Trash2 } from 'lucide-react'
 import type { Attachment } from './model'
@@ -30,9 +31,13 @@ const aliases = new Map([
 ])
 
 function checkLimits(count: number, bytes: number, chars: number) {
-  if (count > 6) throw Error('最多添加 6 个附件。')
-  if (bytes > maxBytes) throw Error('附件总大小不能超过 9 MiB。')
-  if (chars > 60000) throw Error('文本附件总计最多 60000 字符。')
+  if (count > 6) throw Error(tr('最多添加 6 个附件。', 'Attach up to six files.'))
+  if (bytes > maxBytes)
+    throw Error(tr('附件总大小不能超过 9 MiB。', 'Attachments cannot exceed 9 MiB in total.'))
+  if (chars > 60000)
+    throw Error(
+      tr('文本附件总计最多 60000 字符。', 'Text attachments cannot exceed 60,000 characters in total.'),
+    )
 }
 
 // Recheck the whole selection after adding another batch or a recording.
@@ -55,7 +60,8 @@ function dataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(Error('无法读取文件，请重新选择。'))
+    reader.onerror = () =>
+      reject(Error(tr('无法读取文件，请重新选择。', 'Cannot read the file. Choose it again.')))
     reader.readAsDataURL(blob)
   })
 }
@@ -70,8 +76,9 @@ export async function readFiles(files: File[]): Promise<Attachment[]> {
   let chars = 0
   for (const file of files) {
     const name = file.name.trim()
-    if (!name || name.length > 240) throw Error('文件名需要在 1 至 240 个字符之间。')
-    if (!file.size) throw Error(name + ' 是空文件。')
+    if (!name || name.length > 240)
+      throw Error(tr('文件名需要在 1 至 240 个字符之间。', 'File names must be 1–240 characters long.'))
+    if (!file.size) throw Error(name + tr(' 是空文件。', ' is empty.'))
     const mime = file.type.toLowerCase().split(';')[0]
     const ext = name.split('.').pop()!.toLowerCase()
     const inferred = !mime || mime === 'application/octet-stream'
@@ -88,13 +95,20 @@ export async function readFiles(files: File[]): Promise<Attachment[]> {
         text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
         if (text.includes('\0')) throw Error()
       } catch {
-        throw Error(name + ' 不是有效的 UTF-8 文本。')
+        throw Error(name + tr(' 不是有效的 UTF-8 文本。', ' is not valid UTF-8 text.'))
       }
       chars += text.length
       checkLimits(files.length, 0, chars)
       result.push({ name, type: 'text/plain', text })
     } else {
-      throw Error('暂不支持 ' + name + '，请添加文本、PNG、JPEG、WebP、常用音频或 MP4、WebM、MOV 视频。')
+      throw Error(
+        tr('暂不支持 ', 'Unsupported file type for ') +
+          name +
+          tr(
+            '，请添加文本、PNG、JPEG、WebP、常用音频或 MP4、WebM、MOV 视频。',
+            '. Choose text, PNG, JPEG, WebP, common audio, MP4, WebM or MOV.',
+          ),
+      )
     }
   }
   return result
@@ -137,7 +151,10 @@ async function wavRecording(chunks: Blob[]) {
   }
   const type = 'audio/wav'
   const url = await dataUrl(new Blob([buffer], { type }))
-  return { file: { name: '语音-' + Date.now() + '.wav', type, dataUrl: url }, duration: count / sampleRate }
+  return {
+    file: { name: tr('语音-', 'voice-') + Date.now() + '.wav', type, dataUrl: url },
+    duration: count / sampleRate,
+  }
 }
 
 type Recording = { stream?: MediaStream; recorder?: MediaRecorder; timer?: number; deadline?: number }
@@ -182,7 +199,12 @@ export function Recorder({ attach }: { attach: (a: Attachment) => void }) {
   async function start() {
     if (current.current) return
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder || !window.OfflineAudioContext) {
-      setError('当前环境无法录音。请使用本机或 HTTPS 页面，也可以直接上传音频文件。')
+      setError(
+        tr(
+          '当前环境无法录音。请使用本机或 HTTPS 页面，也可以直接上传音频文件。',
+          'Recording is unavailable. Use localhost or HTTPS, or upload audio instead.',
+        ),
+      )
       return
     }
     const run: Recording = {}
@@ -207,7 +229,10 @@ export function Recorder({ attach }: { attach: (a: Attachment) => void }) {
       recorder.ondataavailable = (event) => {
         if (event.data.size) chunks.push(event.data)
       }
-      recorder.onerror = () => fail('录音中断，请检查麦克风并重试。')
+      recorder.onerror = () =>
+        fail(
+          tr('录音中断，请检查麦克风并重试。', 'Recording interrupted. Check the microphone and try again.'),
+        )
       recorder.onstop = async () => {
         dispose(run)
         if (current.current !== run) return
@@ -220,7 +245,12 @@ export function Recorder({ attach }: { attach: (a: Attachment) => void }) {
           setElapsed(duration)
           setPhase('idle')
         } catch {
-          fail('未能生成 WAV 音频。请重新录制几秒钟，或直接上传音频文件。')
+          fail(
+            tr(
+              '未能生成 WAV 音频。请重新录制几秒钟，或直接上传音频文件。',
+              'Could not create a WAV file. Record a few seconds or upload audio.',
+            ),
+          )
         }
       }
       recorder.start()
@@ -234,8 +264,14 @@ export function Recorder({ attach }: { attach: (a: Attachment) => void }) {
     } catch (err) {
       fail(
         err instanceof DOMException && err.name === 'NotAllowedError'
-          ? '未获麦克风权限。请在浏览器中允许访问后重试。'
-          : '没有找到可用的麦克风，请检查设备或上传音频。',
+          ? tr(
+              '未获麦克风权限。请在浏览器中允许访问后重试。',
+              'Allow microphone access in your browser and try again.',
+            )
+          : tr(
+              '没有找到可用的麦克风，请检查设备或上传音频。',
+              'No microphone found. Check the device or upload audio.',
+            ),
       )
     }
   }
@@ -253,7 +289,7 @@ export function Recorder({ attach }: { attach: (a: Attachment) => void }) {
         <audio
           controls
           src={preview.dataUrl}
-          aria-label="试听录音"
+          aria-label={tr('试听录音', 'Preview recording')}
           style={{ width: '100%', colorScheme: 'dark' }}
         />
       ) : (
@@ -270,16 +306,24 @@ export function Recorder({ attach }: { attach: (a: Attachment) => void }) {
       )}
       <p className="muted" role="status">
         {preview
-          ? '可先试听，确认后添加到任务。'
+          ? tr('可先试听，确认后添加到任务。', 'Listen first, then attach it to the task.')
           : phase === 'requesting'
-            ? '请在浏览器中允许访问麦克风。'
+            ? tr('请在浏览器中允许访问麦克风。', 'Allow microphone access in your browser.')
             : phase === 'encoding'
-              ? '正在转换为 WAV 音频…'
+              ? tr('正在转换为 WAV 音频…', 'Converting to WAV…')
               : recording
-                ? '正在录音，45 秒后自动停止。'
-                : '点击开始后才会请求麦克风权限，最长可录 45 秒。'}
+                ? tr('正在录音，45 秒后自动停止。', 'Recording stops automatically after 45 seconds.')
+                : tr(
+                    '点击开始后才会请求麦克风权限，最长可录 45 秒。',
+                    'Start recording to request microphone access. The limit is 45 seconds.',
+                  )}
       </p>
-      <p className="warn">提交实时任务后，原始音频仅发送给 Gemini API。成员之间会共享讨论内容。</p>
+      <p className="warn">
+        {tr(
+          '提交实时任务后，原始音频仅发送给 Gemini API。成员之间会共享讨论内容。',
+          'Only the Gemini API receives raw audio when you submit a live task. The team shares the discussion.',
+        )}
+      </p>
       <ErrorBox error={error} />
       {preview ? (
         <div className="row">
@@ -292,23 +336,23 @@ export function Recorder({ attach }: { attach: (a: Attachment) => void }) {
             }}
           >
             <Trash2 />
-            清除
+            {tr('清除', 'Clear')}
           </button>
           <button type="button" className="primary flex" onClick={() => attach(preview)}>
             <Paperclip />
-            添加录音
+            {tr('添加录音', 'Attach recording')}
           </button>
         </div>
       ) : (
         <button type="button" className="primary" onClick={recording ? stop : start} disabled={busy}>
           {busy ? <Wait /> : recording ? <Square size={16} fill="currentColor" /> : <Mic />}
           {recording
-            ? '停止录音'
+            ? tr('停止录音', 'Stop recording')
             : phase === 'requesting'
-              ? '等待授权'
+              ? tr('等待授权', 'Waiting for permission')
               : phase === 'encoding'
-                ? '正在处理'
-                : '开始录音'}
+                ? tr('正在处理', 'Processing')
+                : tr('开始录音', 'Start recording')}
         </button>
       )}
     </div>

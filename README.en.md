@@ -4,23 +4,36 @@
 
 Bring **two to six AI agents** to the same task. Give each agent a role and a separate reviewer. Compare proposals, ask the team to resolve disagreements, then export the result and its review history. Mix providers, accounts and local models to review code, compare designs, plan a trip or work through your own question.
 
-## Download and install v0.4.0
+## Download and install v0.5.0
 
-**[All downloads and release notes](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.4.0)** · [SHA-256 checksums](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/SHA256SUMS.txt) · [Two-minute demo](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4)
+**[All downloads and release notes](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.5.0)** · [SHA-256 checksums](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/SHA256SUMS.txt) · [Two-minute demo](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4)
 
 | Platform | Download | Get started |
 | --- | --- | --- |
-| macOS | [Apple silicon](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Shell-0.4.0-macOS-arm64.zip) · [Intel](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Shell-0.4.0-macOS-x64.zip) | Extract the ZIP and double-click `AIHook.command`. |
-| Windows | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Shell-0.4.0-Windows-x64.zip) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Shell-0.4.0-Windows-arm64.zip) | Select **Extract All**, then double-click `AIHook.cmd` in the extracted folder. |
-| Linux with glibc | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Shell-0.4.0-Linux-x64.tar.gz) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Shell-0.4.0-Linux-arm64.tar.gz) | Extract the archive and run `./AIHook.sh` from the extracted folder. |
-| Android 8.0+ | [Signed universal APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Nearby-0.4.0-Android.apk) | Open the APK on your phone to install AIHook Nearby. If an older debug build conflicts, save any data you need before uninstalling it. [Install and upgrade](mobile/android/README.en.md) |
-| HarmonyOS 6.0.1+ | [DevEco project ZIP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Nearby-0.4.0-HarmonyOS-Project.zip) · [Unsigned HAP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Nearby-0.4.0-HarmonyOS-unsigned.hap) | **Requires signing before installation.** Open the project in DevEco Studio, configure signing for your device and run it. The HAP is for developers with a signing setup. [Signing guide](mobile/harmony/README.en.md) |
-| iOS / iPadOS 17+ | [Xcode project](mobile/ios/) | On a Mac, select your development team, choose a device and run. [iOS guide](mobile/ios/README.en.md) |
+| macOS | [Apple silicon](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Shell-0.5.0-macOS-arm64.zip) · [Intel](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Shell-0.5.0-macOS-x64.zip) | Extract the ZIP and double-click `AIHook.command`. |
+| Windows | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Shell-0.5.0-Windows-x64.zip) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Shell-0.5.0-Windows-arm64.zip) | Select **Extract All**, then double-click `AIHook.cmd` in the extracted folder. |
+| Linux with glibc | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Shell-0.5.0-Linux-x64.tar.gz) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Shell-0.5.0-Linux-arm64.tar.gz) | Extract the archive and run `./AIHook.sh` from the extracted folder. |
+| Android 8.0+ | [Signed universal APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Nearby-0.5.0-Android.apk) | Open the APK on your phone to install AIHook Nearby. If an older debug build conflicts, save any data you need before uninstalling it. [Install and upgrade](mobile/android/README.en.md) |
+| HarmonyOS 6.0.1+ | [DevEco project ZIP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Nearby-0.5.0-HarmonyOS-Project.zip) · [Unsigned HAP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Nearby-0.5.0-HarmonyOS-unsigned.hap) | **Requires signing before installation.** Open the project in DevEco Studio, configure signing for your device and run it. The HAP is for developers with a signing setup. [Signing guide](mobile/harmony/README.en.md) |
+| iOS / iPadOS 17+ | [Xcode project](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Nearby-0.5.0-iOS-Project.zip) · [Simulator app](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Nearby-0.5.0-iOS-Simulator.zip) | Sign with Xcode for a physical device. The simulator app runs only in iOS Simulator on a Mac. [iOS guide](mobile/ios/README.en.md) |
+
+### Choose a language
+
+The desktop follows the browser’s preferred language and mobile clients follow the system language by default. Chinese locales use Simplified Chinese. Other locales use English. Choose **简体中文** or **English** to override this on your device. Return to the system option to follow later changes.
+
+| Client | Language control |
+| --- | --- |
+| Desktop | Translation icon on the top bar or **Settings → Language** |
+| Android | **EN** or **中** in the upper-right corner |
+| iPhone / iPad | Globe in the upper-right corner |
+| HarmonyOS | Language options at the top of the screen |
+
+Changes apply immediately and persist on this browser or device. Names, drafts and messages keep their original text. Each task uses the language selected at submission for its demo and collaboration instructions. Saved results and reviews stay in their original language. Dictation and read-aloud depend on the installed languages and device capabilities.
 
 ### First launch
 
 1. **Start the desktop host.** Choose the archive for your processor. It includes Node.js and the built workbench. The separate GitHub source archives require a build.
-2. **Keep the terminal open.** If your browser does not open automatically, go to the [local workbench](http://127.0.0.1:4387/). The interface currently uses Chinese. This guide includes the exact labels to look for.
+2. **Keep the terminal open.** If your browser does not open automatically, go to the [local workbench](http://127.0.0.1:4387/). This guide includes Chinese labels for users switching between languages.
 3. **Click 回放 (Replay)** for an offline example that needs no account. Hover over a member to see their reviewer. Click the member to read their proposal and review. The example uses a script. It does not analyze files or execute skills. Manually approved MCP requests contact the configured server.
 4. **Connect a phone if you like.** Install AIHook Nearby for voice calls. To follow progress and leave a note from a browser, choose **设备 → 局域网** (Devices → Local network) and scan the QR code. This also works on HarmonyOS without installing the native client.
 5. **Press Ctrl+C to stop.** To upgrade, stop the old process, extract the update into a new folder and use the new launcher. Desktop archives share a data folder called `.aihook-shell` in your home directory. Run only one service per data folder.
@@ -31,7 +44,7 @@ The launchers have no Apple notarization or Windows code signature. Compare the 
 
 - Model APIs, A2A, MCP, Skills and local Ollama are available across platforms. Direct CLI adapters support macOS and Linux. Desktop app detection is macOS-only.
 - Nearby calls use temporary certificates. macOS uses the system OpenSSL and advertises rooms through Bonjour. On other systems, share an invitation link. Linux needs OpenSSL 3+ at `/usr/bin/openssl`. On Windows, set `AIHOOK_OPENSSL` to the absolute path of a trusted OpenSSL 3+ executable before starting the desktop host.
-- We tested desktop startup on Apple silicon and APK installation and upgrades on an Android emulator. The Intel Mac, Windows and Linux builds have not yet been run on those systems. The HarmonyOS project builds successfully. A debug profile authorizes specific devices only. See [Huawei’s distribution FAQ](https://developer.huawei.com/consumer/cn/doc/App/agc-help-releasefaq-0000001110342644/).
+- We tested language switching on Apple silicon, Android and iOS simulators, and a physical HarmonyOS device. The Intel Mac, Windows and Linux builds have not yet been run on those systems. The HarmonyOS project builds successfully. A debug profile authorizes specific devices only. See [Huawei’s distribution FAQ](https://developer.huawei.com/consumer/cn/doc/App/agc-help-releasefaq-0000001110342644/).
 
 ## Watch a team at work
 
@@ -44,7 +57,7 @@ Rain changes a traveler’s plans. Six sample agents suggest alternate routes, c
 <details>
 <summary>Desktop preview</summary>
 
-![Desktop workbench](docs/workspace.png)
+![Desktop workbench](docs/workspace.en.png)
 
 </details>
 
@@ -109,7 +122,7 @@ Open [the local workbench](http://127.0.0.1:4387/). On macOS or Linux, use `PORT
 
 - `npm test` runs server tests with temporary storage, loopback services and CLI fixtures.
 - `npm run build && npm run test:ui` runs Playwright in an installed Chrome browser on port 4388.
-- On macOS or Linux, `npm run build && python3 scripts/package-desktop.py` downloads six official Node.js runtimes, verifies the pinned hashes and writes portable archives to `.aihook/release-v0.4.0/assets/`.
+- On macOS or Linux, `npm run build && python3 scripts/package-desktop.py` downloads six official Node.js runtimes, verifies the pinned hashes and writes portable archives to `.aihook/release-v0.5.0/assets/`.
 - To make a local development archive with sources, build the Android debug APK first and run `npm run build && python3 scripts/package.py`. The HarmonyOS project uses an unsigned template. The archive excludes local HAPs, developer certificates and test recordings.
 
 Icons include [Lobe Icons](https://github.com/lobehub/lobe-icons) and [Lucide](https://lucide.dev/). See [third-party notices](THIRD_PARTY_NOTICES.txt).

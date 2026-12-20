@@ -1,4 +1,5 @@
-import { UIAbility, Want } from '@kit.AbilityKit'
+import { i18n } from '@kit.LocalizationKit'
+import { UIAbility, Want, Configuration } from '@kit.AbilityKit'
 import { window } from '@kit.ArkUI'
 
 export default class EntryAbility extends UIAbility {
@@ -16,7 +17,11 @@ export default class EntryAbility extends UIAbility {
   onBackground(): void {
     AppStorage.setOrCreate('inBackground', true)
   }
+  onConfigurationUpdate(config: Configuration): void {
+    AppStorage.setOrCreate('systemLanguage', i18n.System.getSystemLanguage())
+  }
   onForeground(): void {
+    AppStorage.setOrCreate('systemLanguage', i18n.System.getSystemLanguage())
     AppStorage.setOrCreate('inBackground', false)
   }
 }

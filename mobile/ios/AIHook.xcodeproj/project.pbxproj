@@ -10,10 +10,13 @@
 		01EFB9975BD9F99965BC56B9 /* Room.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3685D64AA68AAD14534077C8 /* Room.swift */; };
 		04DA2E9575ACFD4056345FD9 /* Capture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 753F1DAEA5BE5FF86B57AF81 /* Capture.swift */; };
 		0CE9AC7C9461E5BBF929A29A /* Dictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 469B9709C8431842FE730AD1 /* Dictation.swift */; };
+		19F5D7E1D888B906603EC056 /* LanguageUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9EB5D20934FBD9BDD7A4900 /* LanguageUITests.swift */; };
+		4170C92E7B6F3A07A4DE6C66 /* Language.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DE28CBE678E072889603530 /* Language.swift */; };
 		5CD93F91175E8441410A7F61 /* Discovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34FA9BD3922F7AD9BAE1A67D /* Discovery.swift */; };
 		658E831D39D272B068E47CF0 /* Socket.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2192ECF2EEDAF5C61AA14347 /* Socket.swift */; };
 		66FBA4728BA042B7A2D941B9 /* Protocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84FDFAA4046C22D06A8D1024 /* Protocol.swift */; };
 		6792407ACD010CDADB11384F /* Voice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5727771B92236340FF9FB44E /* Voice.swift */; };
+		82D00C49EC260D5A871E8261 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 9C7F039507D4AA00E67052C1 /* InfoPlist.strings */; };
 		947F1E6009357E4A7CCC8F1A /* AIHookTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAB1D2C1C648F331092D3D82 /* AIHookTests.swift */; };
 		A50837F7DF83931DC83FFB82 /* Scanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC4FAA5E256F76F8525A342E /* Scanner.swift */; };
 		B22C2A2B896E664A6EDED796 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2E160F33393F02B3BB7E422F /* Assets.xcassets */; };
@@ -28,23 +31,35 @@
 			remoteGlobalIDString = B00963DAFBA04F3209FF1768;
 			remoteInfo = AIHook;
 		};
+		C0106309F4AA54E0C814B734 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 7E90726E99A49308750CCBA5 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B00963DAFBA04F3209FF1768;
+			remoteInfo = AIHook;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		085A9966C22C2CF2090C9A10 /* AIHookTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = AIHookTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		0DE28CBE678E072889603530 /* Language.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Language.swift; sourceTree = "<group>"; };
 		2192ECF2EEDAF5C61AA14347 /* Socket.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Socket.swift; sourceTree = "<group>"; };
 		2E160F33393F02B3BB7E422F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		34FA9BD3922F7AD9BAE1A67D /* Discovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Discovery.swift; sourceTree = "<group>"; };
 		3685D64AA68AAD14534077C8 /* Room.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Room.swift; sourceTree = "<group>"; };
+		3DDE5E24811AC5A82FD165E8 /* AIHookUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = AIHookUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		469B9709C8431842FE730AD1 /* Dictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dictation.swift; sourceTree = "<group>"; };
+		536159A919F351A19D403E3B /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
 		5727771B92236340FF9FB44E /* Voice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Voice.swift; sourceTree = "<group>"; };
 		67888BA911881CDD73A49D91 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		753F1DAEA5BE5FF86B57AF81 /* Capture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Capture.swift; sourceTree = "<group>"; };
 		84FDFAA4046C22D06A8D1024 /* Protocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Protocol.swift; sourceTree = "<group>"; };
 		AC4FAA5E256F76F8525A342E /* Scanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scanner.swift; sourceTree = "<group>"; };
+		B97E8E2C7EB3CC9F3952AFB6 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		CAB1D2C1C648F331092D3D82 /* AIHookTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIHookTests.swift; sourceTree = "<group>"; };
 		DBA783FFBA800D0CF735F428 /* AIHook.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = AIHook.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		ECD1F08930E24E29E7D0F7B0 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
+		F9EB5D20934FBD9BDD7A4900 /* LanguageUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageUITests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -65,11 +80,13 @@
 				469B9709C8431842FE730AD1 /* Dictation.swift */,
 				34FA9BD3922F7AD9BAE1A67D /* Discovery.swift */,
 				67888BA911881CDD73A49D91 /* Info.plist */,
+				0DE28CBE678E072889603530 /* Language.swift */,
 				84FDFAA4046C22D06A8D1024 /* Protocol.swift */,
 				3685D64AA68AAD14534077C8 /* Room.swift */,
 				AC4FAA5E256F76F8525A342E /* Scanner.swift */,
 				2192ECF2EEDAF5C61AA14347 /* Socket.swift */,
 				5727771B92236340FF9FB44E /* Voice.swift */,
+				9C7F039507D4AA00E67052C1 /* InfoPlist.strings */,
 			);
 			path = AIHook;
 			sourceTree = "<group>";
@@ -79,8 +96,17 @@
 			children = (
 				3CF5E3D123EFCFC927AE1759 /* AIHook */,
 				1CEA22C95BD168A32B56BD0D /* Tests */,
+				BBE0619C3E2C51B86AF22051 /* UITests */,
 				DC9CC6D8C2E438C5D9422730 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		BBE0619C3E2C51B86AF22051 /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				F9EB5D20934FBD9BDD7A4900 /* LanguageUITests.swift */,
+			);
+			path = UITests;
 			sourceTree = "<group>";
 		};
 		DC9CC6D8C2E438C5D9422730 /* Products */ = {
@@ -88,6 +114,7 @@
 			children = (
 				DBA783FFBA800D0CF735F428 /* AIHook.app */,
 				085A9966C22C2CF2090C9A10 /* AIHookTests.xctest */,
+				3DDE5E24811AC5A82FD165E8 /* AIHookUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -131,6 +158,24 @@
 			productReference = 085A9966C22C2CF2090C9A10 /* AIHookTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		DCB91BC0315EC8E73A4C94CC /* AIHookUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C182AD92286F8AA6169AA02D /* Build configuration list for PBXNativeTarget "AIHookUITests" */;
+			buildPhases = (
+				E7C19C37826F07516E2D19DF /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				61C40763523A26A7BD5B50B6 /* PBXTargetDependency */,
+			);
+			name = AIHookUITests;
+			packageProductDependencies = (
+			);
+			productName = AIHookUITests;
+			productReference = 3DDE5E24811AC5A82FD165E8 /* AIHookUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -140,13 +185,17 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					DCB91BC0315EC8E73A4C94CC = {
+						TestTargetID = B00963DAFBA04F3209FF1768;
+					};
 				};
 			};
 			buildConfigurationList = 347667FCD48A3CFE9C27F01E /* Build configuration list for PBXProject "AIHook" */;
-			developmentRegion = "zh-Hans";
+			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				Base,
+				en,
 				"zh-Hans",
 			);
 			mainGroup = 4614D3C802ACFE17FFE3A309;
@@ -158,6 +207,7 @@
 			targets = (
 				B00963DAFBA04F3209FF1768 /* AIHook */,
 				B2293A75E8FA5BAF2A3FA6DA /* AIHookTests */,
+				DCB91BC0315EC8E73A4C94CC /* AIHookUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -168,6 +218,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B22C2A2B896E664A6EDED796 /* Assets.xcassets in Resources */,
+				82D00C49EC260D5A871E8261 /* InfoPlist.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -182,11 +233,20 @@
 				04DA2E9575ACFD4056345FD9 /* Capture.swift in Sources */,
 				0CE9AC7C9461E5BBF929A29A /* Dictation.swift in Sources */,
 				5CD93F91175E8441410A7F61 /* Discovery.swift in Sources */,
+				4170C92E7B6F3A07A4DE6C66 /* Language.swift in Sources */,
 				66FBA4728BA042B7A2D941B9 /* Protocol.swift in Sources */,
 				01EFB9975BD9F99965BC56B9 /* Room.swift in Sources */,
 				A50837F7DF83931DC83FFB82 /* Scanner.swift in Sources */,
 				658E831D39D272B068E47CF0 /* Socket.swift in Sources */,
 				6792407ACD010CDADB11384F /* Voice.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E7C19C37826F07516E2D19DF /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				19F5D7E1D888B906603EC056 /* LanguageUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -201,12 +261,29 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		61C40763523A26A7BD5B50B6 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B00963DAFBA04F3209FF1768 /* AIHook */;
+			targetProxy = C0106309F4AA54E0C814B734 /* PBXContainerItemProxy */;
+		};
 		7269ADDCAF87192F84F17169 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = B00963DAFBA04F3209FF1768 /* AIHook */;
 			targetProxy = 13E47269450527A688025F33 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		9C7F039507D4AA00E67052C1 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				B97E8E2C7EB3CC9F3952AFB6 /* en */,
+				536159A919F351A19D403E3B /* zh-Hans */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
 		445D37D06115109627FAB9D8 /* Release */ = {
@@ -239,6 +316,23 @@
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/AIHook.app/AIHook";
+			};
+			name = Release;
+		};
+		79FBCEEE44A2798E12BD7B1F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.aihook.nearby.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = AIHook;
 			};
 			name = Release;
 		};
@@ -292,7 +386,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -311,7 +405,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 0.5.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -339,6 +433,23 @@
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/AIHook.app/AIHook";
+			};
+			name = Debug;
+		};
+		E9A5371DF8667D9B54205D5D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.aihook.nearby.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = AIHook;
 			};
 			name = Debug;
 		};
@@ -376,7 +487,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -389,7 +500,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 0.5.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -428,6 +539,15 @@
 			buildConfigurations = (
 				8AA0A55D149FB6E32D1390B7 /* Debug */,
 				445D37D06115109627FAB9D8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C182AD92286F8AA6169AA02D /* Build configuration list for PBXNativeTarget "AIHookUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E9A5371DF8667D9B54205D5D /* Debug */,
+				79FBCEEE44A2798E12BD7B1F /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

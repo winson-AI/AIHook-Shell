@@ -22,3 +22,5 @@ done
 src=app/src/main/java/io/aihook/nearby
 javac -encoding UTF-8 -classpath "$cp" -d "$tmp" "$src/Invite.java" "$src/Channel.java" checks/TrustChecks.java
 java -classpath "$tmp$cp" io.aihook.nearby.TrustChecks "$tmp/valid.der" "$tmp/expired.der"
+javac -encoding UTF-8 -d "$tmp" "$src/AppLanguage.java" checks/LanguageChecks.java
+java -classpath "$tmp" io.aihook.nearby.LanguageChecks

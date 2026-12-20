@@ -1,10 +1,16 @@
 # AIHook 附近 · HarmonyOS
 
-简体中文 · [English](README.en.md) · [AIHook Shell v0.4.0](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.4.0)
+简体中文 · [English](README.en.md) · [AIHook Shell v0.5.0](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.5.0)
 
-[下载 HarmonyOS 工程 ZIP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Nearby-0.4.0-HarmonyOS-Project.zip) 后，请在电脑上用 DevEco Studio 为目标设备签名安装。ZIP 中没有证书或可直接安装的 HAP。调试签名仅适用于对应 Profile 授权的设备。参见[华为应用分发说明](https://developer.huawei.com/consumer/cn/doc/App/agc-help-releasefaq-0000001110342644/)。
+[下载 HarmonyOS 工程 ZIP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Nearby-0.5.0-HarmonyOS-Project.zip) 后，请在电脑上用 DevEco Studio 为目标设备签名安装。ZIP 中没有证书或可直接安装的 HAP。调试签名仅适用于对应 Profile 授权的设备。参见[华为应用分发说明](https://developer.huawei.com/consumer/cn/doc/App/agc-help-releasefaq-0000001110342644/)。
 
-这是 AIHook Shell v0.4.0 的 ArkTS 和 ArkUI 原生客户端，独立版本为 1.0.0，应用包名为 `io.aihook.nearby`。手机或平板需运行 HarmonyOS 6.0.1（API 21）或更高版本。请保持应用在前台，离开应用或断开连接时会释放麦克风。房间服务和可选的本地模型运行在电脑上。
+这是 AIHook Shell v0.5.0 的 ArkTS 和 ArkUI 原生客户端，独立版本为 1.1.0（2），应用包名为 `io.aihook.nearby`。手机或平板需运行 HarmonyOS 6.0.1（API 21）或更高版本。请保持应用在前台，离开应用或断开连接时会释放麦克风。房间服务和可选的本地模型运行在电脑上。
+
+## 语言与语音
+
+页面顶部可选 **跟随系统 / 简体中文 / English**。初次启动跟随系统，所有中文地区设置均显示简体中文，其他语言显示英文。选择后立即切换并保存，重启应用仍有效。应用会保留自定义设备名、邀请信息、提问草稿和模型原文。切换中英文时会停止当前听写或朗读，已有通话继续。桌面图标名称和系统权限说明由系统加载，可能需要重启应用才刷新。
+
+普通话听写和英文听写分别使用本机的 `zh-CN` 和 `en-US` 离线能力。朗读使用同一语种，不会自动翻译回答。语音包可用性取决于设备和系统版本。缺少离线能力时可直接输入文字或阅读回答。应用不会自动下载语音包或改用云端语音服务。
 
 ## 构建和安装
 
@@ -32,7 +38,9 @@ hdc -t DEVICE shell aa start -b io.aihook.nearby -a EntryAbility
 
 ## 复测
 
+在完整仓库根目录运行 `node --test mobile/harmony/checks/language.test.mjs`（Node.js 22.14+），检查语言选择、翻译覆盖、动态错误和系统文案。真机上分别选择 English 和简体中文，检查设备名、发现按钮、邀请提示及重启后的语言。最后选回「跟随系统」，确认自定义设备名和输入的邀请内容在切换过程中保持不变。
+
 1. 分别检查同网搜索和 USB 发现。配对前核对指纹，配对后应看到桌面和选定模型。断开后重开房间，旧邀请不再有效。
 2. 在两端分别拨号，验证拒接、接听、计时、静音和挂断。观察手机发送与播放帧数，再由两人对读短句，分别确认清晰度、回声与延迟。帧计数不能证明听感。
 3. 在安静环境里，打开「普通话听写」说出「十七加二十八等于多少」，核对草稿、确认发送，检查本机模型回答和手机朗读。正常对话不需要测试文件。
-4. 需要可重复的数字音频测试时，请使用[完整源码仓库](https://github.com/winson-AI/AIHook-Shell/tree/v0.4.0/mobile/harmony/checks)。在 Mac 上从 `mobile/harmony` 运行 `python3 checks/make-sample.py`，再构建调试包。脚本使用本地普通话声音生成 `question.pcm`，保留已有文件。此时空白输入框下会提供「测试音频」和「扬声器与听写自检」。前者把测试 PCM 交给手机的离线识别器，后者经外放与麦克风输入。两者都只填草稿。移除该文件并重建即可隐藏测试选项。工程 ZIP 不含测试音频和生成脚本。
+4. 需要可重复的数字音频测试时，请使用[完整源码仓库](https://github.com/winson-AI/AIHook-Shell/tree/v0.5.0/mobile/harmony/checks)。在 Mac 上从 `mobile/harmony` 运行 `python3 checks/make-sample.py`，再构建调试包。脚本使用本地普通话声音生成 `question.pcm`，保留已有文件。此时空白输入框下会提供「测试音频」和「扬声器与听写自检」。前者把测试 PCM 交给手机的离线识别器，后者经外放与麦克风输入。两者都只填草稿。移除该文件并重建即可隐藏测试选项。工程 ZIP 不含测试音频和生成脚本。

@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 import { useEffect, useRef, useState } from 'react'
 import type { NearbyState } from './model'
 import { NearbyAudio } from './nearbyAudio'
@@ -41,7 +42,7 @@ function join(url: string, pin: string, name: string, update: (state: State) => 
   function end() {
     if (!state.call) return
     send(state.call.phase === 'incoming' ? 'reject' : 'hangup')
-    finish('通话已结束')
+    finish(tr('通话已结束', 'Call ended'))
   }
   function prepare(peer: Peer) {
     if (peer.kind === 'agent') return true
@@ -51,7 +52,12 @@ function join(url: string, pin: string, name: string, update: (state: State) => 
       return true
     } catch {
       end()
-      patch({ error: '当前浏览器无法使用音频，请用新版 Chrome 或 Safari 在本机打开工作台。' })
+      patch({
+        error: tr(
+          '当前浏览器无法使用音频，请用新版 Chrome 或 Safari 在本机打开工作台。',
+          'This browser cannot play audio. Open the local workbench in a recent version of Chrome or Safari.',
+        ),
+      })
       return false
     }
   }
@@ -113,7 +119,13 @@ function join(url: string, pin: string, name: string, update: (state: State) => 
         const lost = () => {
           if (audio !== current) return
           send('hangup')
-          finish('', '无法使用麦克风。请检查浏览器权限与输入设备，然后重新呼叫。')
+          finish(
+            '',
+            tr(
+              '无法使用麦克风。请检查浏览器权限与输入设备，然后重新呼叫。',
+              'Microphone unavailable. Check browser permissions and the input device, then call again.',
+            ),
+          )
         }
         void current
           .start(socket, lost)
@@ -131,7 +143,7 @@ function join(url: string, pin: string, name: string, update: (state: State) => 
         }
         break
       case 'ended':
-        if (state.call) finish(message.reason || '通话已结束')
+        if (state.call) finish(message.reason || tr('通话已结束', 'Call ended'))
         break
       case 'error':
         if (!state.online) failed = message.message
@@ -142,7 +154,15 @@ function join(url: string, pin: string, name: string, update: (state: State) => 
   function disconnect() {
     socket.close()
     finish()
-    patch({ ...idle, error: failed || '桌面通话连接已断开，请检查工作台并重新连接。' })
+    patch({
+      ...idle,
+      error:
+        failed ||
+        tr(
+          '桌面通话连接已断开，请检查工作台并重新连接。',
+          'Desktop disconnected. Check the workbench and reconnect.',
+        ),
+    })
   }
   socket.onclose = disconnect
   const leave = () => {

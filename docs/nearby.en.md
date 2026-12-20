@@ -1,6 +1,6 @@
 # Nearby calls
 
-[简体中文](nearby.md) · [AIHook Shell](../README.en.md) · [v0.4.0 release](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.4.0)
+[简体中文](nearby.md) · [AIHook Shell](../README.en.md) · [v0.5.0 release](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.5.0)
 
 Use a computer running AIHook Shell to host a room for phones, tablets, desktop browsers and compatible devices on the same network. Members can call each other or ask a local model a question if the host shares one. Keep the desktop service running even for phone-to-phone calls. To share task progress instead, see [Device connections](devices.en.md).
 
@@ -12,7 +12,7 @@ Install the client before opening a room. Each room lasts at most 15 minutes.
 
 | Device | Installation |
 | --- | --- |
-| Android 8.0 or later | [Download the v0.4.0 APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Nearby-0.4.0-Android.apk) and follow the [Android guide](../mobile/android/README.en.md). |
+| Android 8.0 or later | [Download the v0.5.0 APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Nearby-0.5.0-Android.apk) and follow the [Android guide](../mobile/android/README.en.md). |
 | iPhone or iPad running iOS or iPadOS 17 or later | Open [AIHook.xcodeproj](../mobile/ios/AIHook.xcodeproj) in Xcode on a Mac. Select your signing team and device, then run the app. See the [iOS guide](../mobile/ios/README.en.md). |
 | HarmonyOS 6.0.1 or later | Follow the [HarmonyOS guide](../mobile/harmony/README.en.md) to sign and install the native project for your device in DevEco Studio. The project ZIP requires a build and a valid signing profile. |
 
@@ -36,7 +36,7 @@ Install the client before opening a room. Each room lasts at most 15 minutes.
 
 By default the room supports device calls only. When the host explicitly selects a [local Ollama model](connectors.en.md#local-discovery-and-ollama), members can call it, type or dictate a question, review the text and send it. Use read-aloud to hear the answer. Each question is independent. The model receives only the submitted question and has no access to workbench tasks, attachments, tools or accounts.
 
-Device calls carry live audio. Agent conversations use speech recognition and speech synthesis. In-app Mandarin dictation creates an editable draft on supported devices with the required language pack. HarmonyOS uses Core Speech Kit for local recognition and playback. iOS checks [on-device recognition support](https://developer.apple.com/documentation/speech/sfspeechrecognizer/supportsondevicerecognition), and Android 12 or later checks for an [on-device speech recognizer](https://developer.android.com/reference/android/speech/SpeechRecognizer#createOnDeviceSpeechRecognizer(android.content.Context)). If either service is unavailable, type or use keyboard dictation. The keyboard's settings determine how it processes speech.
+Device calls carry live audio. Agent conversations use speech recognition and speech synthesis. In-app English or Mandarin dictation creates an editable draft on supported devices with the required language pack. HarmonyOS uses Core Speech Kit for local recognition and playback. iOS checks [on-device recognition support](https://developer.apple.com/documentation/speech/sfspeechrecognizer/supportsondevicerecognition), and Android 12 or later checks for an [on-device speech recognizer](https://developer.android.com/reference/android/speech/SpeechRecognizer#createOnDeviceSpeechRecognizer(android.content.Context)). If either service is unavailable, type or use keyboard dictation. The keyboard's settings determine how it processes speech.
 
 The room allows 30 questions in total, each up to 1,200 UTF-16 code units. The model serves one call at a time. Wait for active workbench tasks, scans or agent check-ins to finish. A large model may take time to load. A recognized credit or token exhaustion signal closes the room without switching accounts.
 
