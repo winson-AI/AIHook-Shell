@@ -1,0 +1,14 @@
+.idea/
+.hvigor/
+.ohpm/
+oh_modules/
+build/
+entry/build/
+local.properties
+*.p12
+*.p7b
+*.cer
+*.csr
+*.hap
+/build-profile.json5
+entry/src/main/resources/rawfile/question.pcm

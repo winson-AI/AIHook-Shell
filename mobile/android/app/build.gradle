@@ -1,0 +1,28 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'io.aihook.nearby'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'io.aihook.nearby'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.1'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    implementation 'com.squareup.okhttp3:okhttp:4.10.0'
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.7.10'
+}
+
+def noticeAssets = tasks.register('copyOpenSourceNotices', Copy) {
+    from rootProject.file('THIRD_PARTY_NOTICES.txt')
+    into layout.buildDirectory.dir('generated/noticeAssets')
+}
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/noticeAssets'))
+tasks.named('preBuild').configure { dependsOn noticeAssets }

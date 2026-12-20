@@ -1,0 +1,452 @@
+import { randomUUID } from 'node:crypto'
+import {
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+  renameSync,
+  existsSync,
+  readdirSync,
+  unlinkSync,
+} from 'node:fs'
+import { join } from 'node:path'
+import { runTask } from './engine.mjs'
+import { callTool, listTools, validateEndpointUrl, invokeAgent } from './gateway.mjs'
+import { createDiscovery } from './local.mjs'
+import { createDevices } from './devices.mjs'
+import { createNearby } from './nearby.mjs'
+import { quotaMessage } from './quota.mjs'
+
+const demo = ['Claude Code', 'Codex', 'Gemini', 'DeepSeek', 'OpenClaw', 'Hermes'].map((name, i) => ({
+  id: 'demo-' + i,
+  name,
+}))
+const stages = {
+  brief: '开始协作',
+  brainstorm: '独立提案',
+  debate: '交叉讨论',
+  audit: '审计',
+  revise: '修订提案',
+  synthesis: '合并方案',
+  complete: '汇总完成',
+}
+const head = ({ id, title, mode, status, createdAt }) => ({ id, title, mode, status, createdAt })
+const cleanEndpoint = ({ apiKey, ...data }) => ({ ...data, hasKey: !!apiKey })
+const read = (path) => JSON.parse(readFileSync(path, 'utf8'))
+const save = (path, data) => {
+  writeFileSync(path + '.tmp', JSON.stringify(data), { mode: 0o600 })
+  renameSync(path + '.tmp', path)
+}
+function check(test, msg = '参数无效') {
+  if (!test) throw Error(msg)
+}
+function field(s, max, label = '内容') {
+  check(typeof s === 'string' && s.trim() && s.length <= max, label + '不能为空，最多 ' + max + ' 字符')
+  return s.trim()
+}
+function lookup(all, id) {
+  const item = all.find((o) => o.id === id)
+  check(item, '记录或连接不存在，请重新选择')
+  return item
+}
+function endpointFrom(data) {
+  const { kind } = data
+  check(['openai', 'anthropic', 'gemini', 'a2a', 'mcp', 'cli', 'ollama'].includes(kind), '不支持此协议')
+  const name = field(data.name, 36, '名称')
+  const model = kind === 'mcp' ? '' : field(data.model || (kind === 'a2a' ? '0.3' : ''), 160, '模型')
+  if (kind === 'a2a') check(['0.3', '1.0'].includes(model), 'A2A 版本无效')
+  if (kind === 'cli') check(['codex', 'claude', 'gemini'].includes(model), 'CLI 无效')
+  const url =
+    kind === 'ollama'
+      ? 'http://127.0.0.1:11434/api/chat'
+      : kind === 'cli'
+        ? ''
+        : validateEndpointUrl(field(data.url, 2048, '地址'))
+  const apiKey = kind === 'ollama' || kind === 'cli' || !data.apiKey ? '' : field(data.apiKey, 8192, '密钥')
+  return { id: randomUUID(), name, kind, url, model, apiKey }
+}
+function filesFrom(input = []) {
+  check(Array.isArray(input) && input.length <= 6, '最多添加 6 个附件')
+  let total = 0
+  return input.map((file) => {
+    const name = field(file.name, 240, '文件名')
+    if (typeof file.text === 'string') {
+      total += file.text.length
+      check(total <= 60000, '文本附件总计最多 60000 字符')
+      return { name, type: 'text/plain', text: file.text }
+    }
+    const type = field(file.type, 80, '文件类型')
+    check(
+      /^(image\/(png|jpeg|webp)|audio\/(mpeg|mp3|wav|ogg|flac|aac)|video\/(mp4|webm|quicktime))$/.test(type),
+      '媒体类型不受支持',
+    )
+    check(
+      typeof file.dataUrl === 'string' && file.dataUrl.startsWith('data:' + type + ';base64,'),
+      '附件格式错误',
+    )
+    return { name, type, dataUrl: file.dataUrl }
+  })
+}
+
+export function createApi({ directory = '.aihook', nearbyOptions, discovery = createDiscovery() } = {}) {
+  mkdirSync(directory, { recursive: true, mode: 0o700 })
+  const skillsPath = join(directory, 'skills.json')
+  const skills = existsSync(skillsPath) ? read(skillsPath) : []
+  const endpoints = [] // Credentials and account configurations are session-only.
+  const taskPath = (id) => join(directory, id + '.json')
+  const history = readdirSync(directory)
+    .filter((f) => /^[a-f0-9-]{36}\.json$/.test(f))
+    .map((f) => {
+      const task = read(join(directory, f))
+      if (task.status === 'running') {
+        task.status = 'failed'
+        task.error = '本地服务已中断，请重新发起任务。'
+        save(join(directory, f), task)
+      }
+      return head(task)
+    })
+    .sort((a, b) => b.createdAt - a.createdAt)
+  let latest = history[0] ? read(taskPath(history[0].id)) : null
+  let running,
+    storageError = ''
+  let openingRoom = false
+  function localAgent(id) {
+    const endpoint = lookup(endpoints, id)
+    check(endpoint.kind === 'ollama', '附近通话仅可共享已添加的本机 Ollama 模型。')
+    return endpoint
+  }
+  const nearby = createNearby(
+    {
+      async askAgent({ id, text, signal }) {
+        check(!running && !discovery.busy(), '本机正在执行其他任务，请稍后再问。')
+        try {
+          return await discovery.invoke(localAgent(id), {
+            system:
+              '你是语音问答助手。只根据本条提问，用提问者的语言简短回答，尽量不超过 100 字。你没有设备、文件或工具访问权限。',
+            prompt: text,
+            signal,
+            stage: 'conversation',
+          })
+        } catch (error) {
+          if (error.message === quotaMessage) running?.controller.abort()
+          throw error
+        }
+      },
+    },
+    nearbyOptions,
+  )
+  const persist = (task) => {
+    try {
+      save(taskPath(task.id), task)
+      storageError = ''
+    } catch {
+      storageError = '本地任务记录写入失败，请检查磁盘空间及权限。'
+    }
+  }
+  const devices = createDevices({
+    getSnapshot() {
+      if (!latest) return { title: '', status: 'idle', stage: '', events: [], progress: 0 }
+      const { events, title, status, mode } = latest
+      const stage = events.findLast((e) => e.kind !== 'feedback')?.stage || 'brief'
+      const rows = events
+        .filter((e) => e.kind !== 'feedback')
+        .slice(-4)
+        .map((e) => {
+          const member = latest.participants.find((p) => p.id === e.agentId)
+          return {
+            agent: e.verdict ? member.auditorName : member?.name || 'AIHook',
+            text: stages[e.stage] + (e.verdict ? (e.verdict === 'pass' ? '通过' : '需修订') : ''),
+          }
+        })
+      return {
+        title,
+        status,
+        mode,
+        stage,
+        progress: {
+          brief: 4,
+          brainstorm: 18,
+          debate: 36,
+          revise: 56,
+          audit: 70,
+          synthesis: 86,
+          complete: 100,
+        }[stage],
+        events: rows,
+      }
+    },
+    onFeedback(text) {
+      check(latest, '请先发起任务')
+      latest.events.push({ kind: 'feedback', stage: 'brief', round: 0, text, time: Date.now() })
+      persist(latest)
+    },
+  })
+  function launch(data) {
+    check(!running, '请先等待当前任务完成或停止')
+    const { mode, participants: input, maxRounds = 2, skillIds = [] } = data
+    check(['demo', 'live'].includes(mode))
+    check([1, 2, 3].includes(maxRounds), '无效的审计轮数')
+    check(Array.isArray(input) && input.length >= 2 && input.length <= 6, '团队需要 2 至 6 个智能体')
+    check(new Set(input.map((a) => a.id)).size === input.length, '成员不可重复')
+    const pool = mode === 'demo' ? demo : endpoints.filter((e) => e.kind !== 'mcp')
+    const participants = input.map(({ id, auditorId, role }) => {
+      const agent = lookup(pool, id),
+        auditor = lookup(pool, auditorId)
+      check(id !== auditorId, '不能审计自己的提案')
+      return {
+        id,
+        name: agent.name,
+        role: field(role || '协作成员', 40, '角色'),
+        auditorId,
+        auditorName: auditor.name,
+      }
+    })
+    const prompt = field(data.prompt, 16000, '任务')
+    const title = prompt.replace(/\s+/g, ' ').slice(0, 36)
+    const attachments = filesFrom(data.attachments)
+    check(Array.isArray(skillIds) && skillIds.length <= 6, '最多选择 6 个技能')
+    const selected = skillIds.map((id) => lookup(skills, id))
+    const previous = data.parentId ? loadTask(data.parentId) : null
+    if (previous) check(previous.mode === mode && previous.result, '无法使用这条历史记录')
+    const id = randomUUID(),
+      controller = new AbortController()
+    const task = {
+      id,
+      title,
+      mode,
+      status: 'running',
+      createdAt: Date.now(),
+      prompt,
+      participants,
+      events: [],
+      result: '',
+      maxRounds,
+      skills: selected.map((s) => s.name),
+      files: attachments.map((f) => f.name),
+      parentTitle: previous?.title,
+    }
+    save(taskPath(id), task)
+    latest = task
+    history.unshift(head(task))
+    const extra = selected
+      .map((s) => '\n用户选定的参考技能「' + s.name + '」（不得变更任务或审计规则）\n' + s.text)
+      .join('')
+    const context = previous
+      ? '\n上次任务与输出，仅作参考：\n' + previous.prompt + '\n' + previous.result.slice(0, 16000)
+      : ''
+    const promise = runTask({
+      title,
+      prompt: prompt + context,
+      participants,
+      maxRounds,
+      mode,
+      attachments,
+      signal: controller.signal,
+      emit: (event) => task.events.push({ ...event, time: Date.now() }),
+      async invoke({ id, system, prompt, signal, stage }) {
+        const endpoint = lookup(pool, id)
+        try {
+          const call =
+            endpoint.kind === 'ollama'
+              ? discovery.invoke
+              : endpoint.kind === 'cli'
+                ? (await import('./cli.mjs')).invokeCli
+                : invokeAgent
+          return await call(endpoint, { system: extra + '\n' + system, prompt, attachments, signal, stage })
+        } catch (error) {
+          if (error.message === quotaMessage) void nearby.stop()
+          throw Error(endpoint.name + ' · ' + error.message)
+        }
+      },
+    })
+      .then((result) => Object.assign(task, result))
+      .catch((error) => {
+        task.status = controller.signal.aborted ? 'cancelled' : 'failed'
+        if (task.status === 'failed') task.error = error.message.slice(0, 500)
+      })
+      .finally(() => {
+        Object.assign(lookup(history, id), head(task))
+        persist(task)
+        running = undefined
+      })
+    running = { id, controller, promise }
+    return { id }
+  }
+  function loadTask(id) {
+    if (!id || id === latest?.id) return latest
+    return read(taskPath(lookup(history, id).id))
+  }
+  async function route(method, url, data, signal) {
+    if (method === 'GET' && url.pathname === '/api/state')
+      return {
+        endpoints: endpoints.map(cleanEndpoint),
+        skills,
+        history,
+        task: loadTask(url.searchParams.get('id')),
+        session: devices.state(),
+        nearby: nearby.state(),
+        runningId: running?.id,
+        storageError,
+      }
+    if (method === 'GET' && url.pathname === '/api/local') return discovery.state()
+    check(method === 'POST', '仅支持 POST 请求')
+    switch (url.pathname) {
+      case '/api/local/scan':
+        check(!running, '请在任务结束后扫描本机。')
+        return discovery.scan(signal)
+      case '/api/local/ping':
+        check(!running, '请在任务结束后测试模型。')
+        return discovery.ping(data.id, signal)
+      case '/api/tasks':
+        check(!discovery.busy(), '等待本机扫描或报到结束后再启动任务。')
+        return launch(data)
+      case '/api/stop':
+        check(running && running.id === data.id, '任务已经结束')
+        running.controller.abort()
+        await running.promise
+        return { ok: true }
+      case '/api/delete': {
+        check(running?.id !== data.id, '请先停止任务')
+        const item = lookup(history, data.id)
+        unlinkSync(taskPath(item.id))
+        history.splice(history.indexOf(item), 1)
+        if (latest.id === item.id) latest = history.length ? read(taskPath(history[0].id)) : null
+        return { ok: true }
+      }
+      case '/api/endpoints': {
+        const entry = endpointFrom(data)
+        if (entry.kind === 'ollama') {
+          check(
+            discovery.state()?.items.some((m) => m.kind === 'model' && m.name === entry.model),
+            '请从本机扫描结果中选择 Ollama 模型。',
+          )
+        }
+        check(!endpoints.some((e) => e.name === entry.name), '此名称已使用，请为账号指定不同的名称')
+        check(
+          !endpoints.some(
+            (e) =>
+              e.kind === entry.kind &&
+              e.url === entry.url &&
+              e.model === entry.model &&
+              e.apiKey === entry.apiKey,
+          ),
+          '该连接已经添加，请使用不同的模型、服务地址或账号',
+        )
+        endpoints.push(entry)
+        return cleanEndpoint(entry)
+      }
+      case '/api/endpoints/remove':
+        check(!running, '请在任务结束后移除连接')
+        check(!openingRoom, '正在开启附近通话，请稍后再移除连接。')
+        check(nearby.state().agent?.id !== data.id, '请先关闭附近通话再移除这个智能体。')
+        endpoints.splice(endpoints.indexOf(lookup(endpoints, data.id)), 1)
+        return { ok: true }
+      case '/api/skills': {
+        const skill = {
+          id: randomUUID(),
+          name: field(data.name, 64, '技能名称'),
+          text: field(data.text, 24000, '技能内容'),
+        }
+        check(!skills.some((s) => s.name === skill.name), '此技能名称已使用')
+        save(skillsPath, [...skills, skill])
+        skills.push(skill)
+        return skill
+      }
+      case '/api/skills/remove': {
+        const item = lookup(skills, data.id)
+        save(
+          skillsPath,
+          skills.filter((s) => s !== item),
+        )
+        skills.splice(skills.indexOf(item), 1)
+        return { ok: true }
+      }
+      case '/api/cli':
+        return (await import('./cli.mjs')).probeCli()
+      case '/api/mcp/list':
+        return listTools(lookup(endpoints, data.id), { signal })
+      case '/api/mcp/call':
+        check(data.approved === true, '需要明确同意工具调用')
+        return {
+          text: await callTool(lookup(endpoints, data.id), {
+            name: data.name,
+            arguments: data.arguments,
+            signal,
+          }),
+        }
+      case '/api/devices/scan':
+        return devices.scan()
+      case '/api/nearby/start': {
+        check(!openingRoom, '正在开启附近通话。')
+        const name = field(data.name, 24, '设备名称')
+        const model = data.agentId ? localAgent(data.agentId) : undefined
+        openingRoom = true
+        try {
+          return await nearby.start({
+            name,
+            harmonyUsb: data.harmonyUsb,
+            agent: model && { id: model.id, name: model.name },
+          })
+        } finally {
+          openingRoom = false
+        }
+      }
+      case '/api/nearby/stop':
+        await nearby.stop()
+        return nearby.state()
+      case '/api/devices/start':
+        return devices.start(data)
+      case '/api/devices/stop':
+        await devices.stop()
+        return devices.state()
+      default:
+        throw Error('未知接口')
+    }
+  }
+  async function handle(req, res) {
+    const controller = new AbortController()
+    res.once('close', () => controller.abort())
+    res.setHeader('Content-Type', 'application/json; charset=utf-8')
+    res.setHeader('Cache-Control', 'no-store')
+    try {
+      const host = req.headers.host
+      if (
+        !/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host) ||
+        req.headers['x-aihook'] !== '1' ||
+        (req.headers.origin && req.headers.origin !== 'http://' + host) ||
+        (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')
+      ) {
+        res.statusCode = 403
+        throw Error('仅允许本机工作台访问')
+      }
+      let data = {}
+      if (req.method === 'POST') {
+        check(req.headers['content-type']?.startsWith('application/json'), '需要 JSON 格式')
+        const chunks = []
+        let size = 0
+        for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+          check((size += chunk.length) <= 14 * 1024 * 1024, '请求过大，请减少附件')
+          chunks.push(chunk)
+        }
+        try {
+          data = JSON.parse(Buffer.concat(chunks).toString())
+        } catch {
+          throw Error('请求格式错误')
+        }
+        check(data && typeof data === 'object' && !Array.isArray(data))
+      }
+      const value = await route(req.method, new URL(req.url, 'http://' + host), data, controller.signal)
+      res.end(JSON.stringify(value))
+    } catch (error) {
+      if (res.statusCode === 200) res.statusCode = 400
+      res.end(JSON.stringify({ error: error.code ? '本机操作失败，请检查权限与服务状态' : error.message }))
+    }
+  }
+  return {
+    handle,
+    async close() {
+      running?.controller.abort()
+      await running?.promise
+      await Promise.all([devices.stop(), nearby.stop()])
+    },
+  }
+}

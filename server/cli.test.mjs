@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { setTimeout as wait } from 'node:timers/promises'
+import { invokeCli, probeCli } from './cli.mjs'
+
+const cliTest = process.platform === 'win32' ? test.skip : test
+const endpoint = (model) => ({ kind: 'cli', model })
+
+// Only these executables appear on PATH during tests. No real CLI may receive a prompt.
+async function fakeCommands(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'aihook-commands-'))
+  const previous = process.env
+  process.env = {
+    PATH: dir,
+    HOME: dir,
+    OTHER_SECRET: 'sensitive',
+    OPENAI_API_KEY: 'fake-codex-key',
+    GEMINI_API_KEY: 'fake-gemini-key',
+    ANTHROPIC_API_KEY: 'fake-claude-key',
+  }
+  t.after(async () => {
+    process.env = previous
+    await rm(dir, { recursive: true, force: true })
+  })
+  for (const name of ['codex', 'gemini', 'claude']) {
+    const source =
+      '#!' +
+      process.execPath +
+      '\n' +
+      String.raw`
+      const fs = require('node:fs')
+      const name = require('node:path').basename(process.argv[1])
+      const args = process.argv.slice(2)
+      const input = fs.readFileSync(0, 'utf8')
+      if (args.length === 1 && args[0] === '--version' && !input) {
+        if (name === 'claude') process.exit(1)
+        console.log('v1.2.3')
+      } else if (input.includes('large-output')) {
+        process.stdout.write('x'.repeat(1024 * 1024 + 1))
+      } else if (input.includes('echo-key')) {
+        console.log(process.env.OPENAI_API_KEY)
+      } else if (input.includes('bad-exit')) {
+        console.error('private diagnostic')
+        process.exit(1)
+      } else if (input.includes('bad-json')) {
+        console.log('{"error":"private diagnostic","response":"do not use"}')
+      } else if (input.includes('billing-stderr')) {
+        process.stderr.write('ERROR: Your credit balance is too ')
+        setTimeout(() => console.error('low to access the Anthropic API. Please go to Plans & Billing to upgrade.'), 15)
+        setTimeout(() => {}, 8000)
+      } else if (input.includes('billing-structured')) {
+        console.log('{"error":{"code":"insufficient_quota","message":"private diagnostic"}}')
+        setTimeout(() => {}, 8000)
+      } else if (input.includes('billing-claude')) {
+        console.log('{"is_error":true,"result":"账户余额不足，请充值。"}')
+        process.exitCode = 1
+      } else if (input.includes('billing-direct')) {
+        console.log("You’re out of tokens.")
+      } else if (input.includes('token-discussion')) {
+        console.log('在 UI 中展示“余额不足”和 insufficient_quota，并解释 out of tokens。')
+      } else if (input.includes('spawn-worker')) {
+        const worker = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(()=>{}, 8000)'], { stdio: 'inherit' })
+        fs.writeFileSync(process.env.HOME + '/started', process.cwd())
+        setTimeout(()=>{}, 8000)
+      } else {
+        const result = JSON.stringify({
+          name, args, input, cwd: process.cwd(),
+          env: Object.keys(process.env).filter(k => /KEY|SECRET/.test(k)),
+          hooks: name === 'gemini' && JSON.parse(fs.readFileSync('.gemini/settings.json')).hooksConfig.enabled,
+          policy: name === 'gemini' && fs.readFileSync('.gemini/deny.toml', 'utf8'),
+        })
+        console.error('private diagnostic')
+        console.log(name === 'codex' ? result : JSON.stringify({ result, response: result }))
+      }
+    `
+    await writeFile(join(dir, name), source, { mode: 0o700 })
+  }
+  return dir
+}
+
+cliTest('version check only reports runnable commands', async (t) => {
+  await fakeCommands(t)
+  assert.deepEqual(await probeCli(), { codex: true, claude: false, gemini: true })
+})
+
+cliTest(
+  'explicit CLI billing failures stop hanging processes and never leak remote diagnostics',
+  { timeout: 3500 },
+  async (t) => {
+    await fakeCommands(t)
+    for (const [model, prompt] of [
+      ['codex', 'billing-stderr'],
+      ['gemini', 'billing-structured'],
+      ['claude', 'billing-claude'],
+      ['codex', 'billing-direct'],
+    ]) {
+      await assert.rejects(invokeCli(endpoint(model), { prompt }), {
+        message: '账号余额或可用 token 已耗尽，任务已停止',
+      })
+    }
+    const discussion = await invokeCli(endpoint('codex'), { prompt: 'token-discussion' })
+    assert.match(discussion, /insufficient_quota/)
+  },
+)
+
+cliTest('fixed commands receive stdin in temporary directories and only their own credentials', async (t) => {
+  await fakeCommands(t)
+  const payload = { system: '审计约束', prompt: '$(exit 1); --version && @secret' }
+  for (const model of ['codex', 'claude', 'gemini']) {
+    const output = await invokeCli({ ...endpoint(model), url: '/usr/bin/false', args: ['--unsafe'] }, payload)
+    const info = JSON.parse(output)
+    assert.equal(info.name, model)
+    assert.ok(!info.args.includes('--unsafe'))
+    assert.ok(!info.args.join(' ').includes('审计约束'))
+    assert.ok(!info.args.join(' ').includes('$(exit 1)'))
+    assert.ok(info.input.includes(payload.system))
+    assert.ok(info.input.includes('$(exit 1); --version &&'))
+    assert.notEqual(info.cwd, process.cwd())
+    assert.equal(existsSync(info.cwd), false)
+    assert.deepEqual(info.env, [
+      { codex: 'OPENAI_API_KEY', claude: 'ANTHROPIC_API_KEY', gemini: 'GEMINI_API_KEY' }[model],
+    ])
+    if (model === 'codex') {
+      for (const flag of ['read-only', '--ephemeral', '--ignore-user-config', 'shell_tool', 'hooks']) {
+        assert.ok(info.args.includes(flag))
+      }
+    } else if (model === 'claude') {
+      assert.equal(info.args[info.args.indexOf('--tools') + 1], '')
+      assert.ok(info.args.includes('--strict-mcp-config'))
+      assert.ok(info.args.includes('--no-session-persistence'))
+    } else {
+      assert.equal(info.hooks, false)
+      assert.match(info.policy, /decision = "deny"/)
+      assert.equal(info.args[info.args.indexOf('--approval-mode') + 1], 'plan')
+      assert.ok(!info.input.includes('@secret'))
+    }
+  }
+})
+
+cliTest('invalid programs, input limits, child errors and sensitive output are rejected', async (t) => {
+  await fakeCommands(t)
+  for (const model of ['/bin/sh', 'constructor', '__proto__', 'codex exec', ['codex']]) {
+    await assert.rejects(invokeCli(endpoint(model), { prompt: 'test' }), /不支持/)
+  }
+  await assert.rejects(invokeCli(endpoint('codex'), { prompt: 'a'.repeat(1024 * 1024) }), /输入超过/)
+  await assert.rejects(invokeCli(endpoint('codex'), { prompt: 'large-output' }), /输出超过/)
+  await assert.rejects(invokeCli(endpoint('codex'), { prompt: 'echo-key' }), /凭据/)
+  for (const [model, prompt] of [
+    ['claude', 'bad-exit'],
+    ['gemini', 'bad-json'],
+  ]) {
+    await assert.rejects(invokeCli(endpoint(model), { prompt }), (e) => !/private|diagnostic/.test(e.message))
+  }
+})
+
+cliTest(
+  'abort also terminates a worker inheriting the CLI pipes, then cleans up',
+  { timeout: 3000 },
+  async (t) => {
+    const dir = await fakeCommands(t)
+    const controller = new AbortController()
+    const task = invokeCli(endpoint('codex'), { prompt: 'spawn-worker', signal: controller.signal })
+    const marker = join(dir, 'started')
+    while (!existsSync(marker)) await wait(10, undefined, { signal: t.signal })
+    const cwd = await readFile(marker, 'utf8')
+    controller.abort()
+    await assert.rejects(task, { name: 'AbortError' })
+    assert.equal(existsSync(cwd), false)
+    await assert.rejects(invokeCli(endpoint('codex'), { prompt: 'ignored', signal: controller.signal }), {
+      name: 'AbortError',
+    })
+  },
+)
