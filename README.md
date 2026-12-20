@@ -1,8 +1,19 @@
 # AIHook Shell
 
-在一台电脑上编排 2 至 6 个智能体，跟踪同一任务的提案、讨论、修订与终审。浏览器展示中文工作台，Node.js 本机服务负责模型调用、工具连接和记录保存。
+在一个工作台上组织 **2 到 6 个智能体**，让它们分别提案、讨论分歧、交叉审计，再把修订结果合成一份可导出的方案。
+
+[![AIHook Shell 两分钟产品演示，点击下载 MP4](video/cover.jpg)](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4)
+
+**[两分钟产品演示 · MP4](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4)**　[中文字幕](video/AIHook-Shell.zh-CN.srt)　[English subtitles](video/AIHook-Shell.en.srt)　[分段导览](video/README.md)
+
+出发前突然下雨，旅行助手该怎么改行程？在内置案例里，六个示例成员讨论了备选路线、用户确认和一键撤销。审计员又追问了一句，“如果用户拒绝定位，怎么选出发点？”设计方案由此补上了手动选址。
+
+<details>
+<summary>查看桌面工作台截图</summary>
 
 ![AIHook Shell 工作台](docs/workspace.png)
+
+</details>
 
 ## 从 GitHub 启动
 

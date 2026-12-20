@@ -1,0 +1,112 @@
+1
+00:00:01,170 --> 00:00:03,726
+One task. Six AI agents.
+
+2
+00:00:04,970 --> 00:00:07,784
+Who spots what the team missed?
+
+3
+00:00:10,740 --> 00:00:14,585
+Open AIHook Shell's built-in
+travel assistant demo.
+
+4
+00:00:15,020 --> 00:00:18,622
+The goal is simple. Build an itinerary
+you can change on the go.
+
+5
+00:00:20,740 --> 00:00:24,087
+Give each agent a role
+and a designated reviewer.
+
+6
+00:00:25,020 --> 00:00:28,068
+Product, engineering and design
+each put forward a plan.
+
+7
+00:00:30,740 --> 00:00:33,701
+What if it rains just before you leave?
+
+8
+00:00:35,020 --> 00:00:38,914
+One agent suggests a backup route.
+Another adds an undo button.
+
+9
+00:00:40,740 --> 00:00:44,190
+During review, a question comes up.
+
+10
+00:00:45,020 --> 00:00:48,512
+Can you still plan a route
+if you deny location access?
+
+11
+00:00:50,740 --> 00:00:54,962
+The updated design lets you
+pick a starting point manually.
+
+12
+00:00:55,020 --> 00:00:57,699
+The change passes review.
+
+13
+00:01:00,740 --> 00:01:04,268
+Open the Results tab
+to see the combined proposal.
+
+14
+00:01:05,020 --> 00:01:08,799
+Export the review history
+to see why each change was made.
+
+15
+00:01:10,740 --> 00:01:14,501
+For your own project, start by scanning
+for agents on your computer.
+
+16
+00:01:15,020 --> 00:01:18,976
+Connect your command-line tools
+or select a local model.
+
+17
+00:01:20,740 --> 00:01:24,423
+Save your workflow as a reusable skill.
+
+18
+00:01:24,820 --> 00:01:28,921
+Connect external tools and invite
+remote agents to join the team.
+
+19
+00:01:30,870 --> 00:01:33,153
+Join from your phone, too.
+
+20
+00:01:34,370 --> 00:01:39,115
+Use the same Wi-Fi network, or pair
+a HarmonyOS phone over USB.
+
+21
+00:01:40,740 --> 00:01:44,211
+Here, a Huawei phone transcribes
+a synthetic voice sample.
+
+22
+00:01:44,770 --> 00:01:49,115
+Seventeen plus twenty-eight.
+The local model answers forty-five.
+
+23
+00:01:50,740 --> 00:01:54,507
+Turn a first draft into a plan
+that stands up to review.
+
+24
+00:01:54,570 --> 00:01:57,801
+Download AIHook Shell
+and replay your first session.

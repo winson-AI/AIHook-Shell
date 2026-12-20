@@ -10,6 +10,7 @@ roots = """
     README.md THIRD_PARTY_NOTICES.txt AIHook.command package.json package-lock.json
     index.html vite.config.js tsconfig.json playwright.config.js .prettierrc.json .gitignore
     dist public src server tests docs mobile scripts node_modules/ws
+    video/cover.jpg video/README.md video/AIHook-Shell.zh-CN.srt video/AIHook-Shell.en.srt
 """.split()
 apk = Path("mobile/android/AIHook-Nearby-debug.apk")
 for file in (apk, Path("dist/index.html"), Path("node_modules/ws/package.json"), Path("node_modules/ws/LICENSE")):
@@ -22,7 +23,8 @@ def allowed(path):
     if path == apk:
         return True
     if path.suffix in (".apk", ".ipa", ".hap", ".app", ".p7b", ".csr", ".jks", ".keystore", ".mobileprovision", ".log",
-                       ".xcuserstate", ".pem", ".key", ".p12", ".cer", ".p8", ".iml", ".pyc"):
+                       ".xcuserstate", ".pem", ".key", ".p12", ".cer", ".p8", ".iml", ".pyc",
+                       ".pfx", ".provisionprofile", ".pcm"):
         return False
     if any(part.startswith(".") and part not in (".gitignore", ".prettierrc.json")
            for part in path.parts):
