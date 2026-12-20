@@ -1,0 +1,106 @@
+# Connect models, agents and MCP tools
+
+[简体中文](connectors.md) · [AIHook Shell](../README.en.md) · [Nearby calls](nearby.en.md)
+
+Open **智能体** (Agents) and pick a preset under **添加智能体或工具** (Add an agent or tool). Give each connection a unique name that identifies the account or its purpose. Enter the service address, model or protocol version, and credentials, then click **保存连接** (Save connection). Saving a connection does not call the service. Connection settings and keys stay in memory until the desktop service exits.
+
+For a live team, add at least two independent agent connections and choose **配置实时团队** (Configure live team). MCP tools are available separately under **工具库** (Library).
+
+## Service addresses
+
+Use the base URL supplied by your provider for model APIs. For instance, a local Chat Completions proxy might use `http://127.0.0.1:11434/v1` with the ID of a model you have installed. A2A and MCP need the full service endpoint.
+
+| Connection | Example address | Model or protocol | Request and authentication |
+| --- | --- | --- | --- |
+| [OpenAI-compatible](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) | `https://api.openai.com/v1` | Chat Completions model ID available to your account | Appends `/chat/completions` and uses a bearer token |
+| [Anthropic](https://platform.claude.com/docs/en/api/messages/create) | `https://api.anthropic.com/v1` | Claude model ID | Appends `/messages` and uses `x-api-key` with [API version 2023-06-01](https://platform.claude.com/docs/en/api/versioning) |
+| [Gemini](https://ai.google.dev/api/generate-content) | `https://generativelanguage.googleapis.com/v1beta` | Gemini model ID with an optional `models/` prefix | Appends `/models/{id}:generateContent` and uses `x-goog-api-key` |
+| A2A | Agent's JSON-RPC endpoint | `0.3` (default) or `1.0` | Direct POST with optional bearer token |
+| MCP | Streamable HTTP endpoint such as `http://127.0.0.1:3000/mcp` | No model required | Direct POST with optional bearer token |
+
+Use HTTPS for remote connections. HTTP is limited to `localhost`, `127.0.0.1` and `[::1]`. URLs cannot contain credentials, query strings or fragments. The gateway rejects redirects. Check the destination domain before saving or making a call. Credentials travel in request headers.
+
+## What each participant receives
+
+During a live task, participants and auditors may receive the goal, selected Skills, text attachments, proposals and reviews from other members. Keep credentials, private account data and material you lack permission to share out of prompts, Skills, attachments and tool arguments.
+
+In **工具库 → Skills 技能**, choose **添加技能** (Add Skill) and **导入 SKILL.md** (Import SKILL.md) to load instructions. Review them and click **保存技能** (Save Skill). The workbench stores Skills locally. Select up to six per task. The gateway passes them as text and does not execute scripts from the file. For A2A it combines role instructions and task text into a single user message. How the remote agent follows those instructions depends on its implementation.
+
+Media support depends on the model and the upload limits in the workbench.
+
+- [OpenAI-compatible](https://developers.openai.com/api/docs/guides/images-vision), [Anthropic](https://platform.claude.com/docs/en/build-with-claude/vision) and [Gemini](https://ai.google.dev/gemini-api/docs/image-understanding) connections accept inline PNG, JPEG and WebP images.
+- Gemini also accepts [audio](https://ai.google.dev/gemini-api/docs/audio) and [video](https://ai.google.dev/gemini-api/docs/video-understanding). The gateway recognizes MP3, WAV, OGG, FLAC, AAC, MP4, WebM and QuickTime.
+- A2A receives text only. A connection without support for an attachment format may receive just its name and type. Include a transcript or description when reviewers need to check the media.
+- Model connections return text only. The gateway ignores function calls, requests to execute code and generated media in model responses.
+
+## A2A agents
+
+Enter the JSON-RPC endpoint for the version your agent supports. An Agent Card URL points to a description and cannot receive tasks.
+
+| Version | Send | Poll when needed |
+| --- | --- | --- |
+| [A2A 0.3](https://a2a-protocol.org/v0.3.0/specification/) | `message/send` | `tasks/get` |
+| [A2A 1.0](https://a2a-protocol.org/latest/specification/) | `SendMessage` | `GetTask` |
+
+Each round starts a new message. The gateway reads a direct reply or a completed task's text artifacts, falling back to the completion status message. A task that failed, was canceled or is waiting for input or authentication cannot count as complete.
+
+This version omits Agent Card discovery, tenant parameters, context reuse, push subscriptions and remote cancellation. Check the previous task on the remote service before changing versions and resubmitting.
+
+## MCP tools
+
+1. Under **工具库 → MCP 工具**, select the service and click **获取工具** (List tools). This contacts the service even if you are viewing a demo.
+2. Choose a tool, expand **参数格式** (Argument schema) and enter a JSON object matching its `inputSchema`.
+3. Review the source, permissions, arguments and possible writes. Check the box to authorize one call, then click **执行工具** (Run tool). The gateway never automatically replays a failed tool call.
+4. Treat both text and structured results as external input. Review the output before choosing **附加到任务** (Attach to task) to include it as a text attachment.
+
+Each list or call starts a fresh [MCP initialization](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle). The client requests `2025-11-25` and accepts `2025-06-18` or `2025-03-26` if negotiated. It handles JSON and SSE responses over [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports), retains the session ID and attempts to close the session when done. The [tool methods](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) are `tools/list` (up to 20 pages) and `tools/call`.
+
+The client does not support stdio, legacy standalone SSE endpoints, OAuth sign-in, server-initiated calls, resource browsing or displaying binary tool results.
+
+## Local command-line agents
+
+On macOS or Linux, configure and sign in to `codex`, `claude` or `gemini` in a terminal, then start the workbench in the same environment. Choose your program's **本地 CLI** (Local CLI) preset and click **检测本机 CLI** (Check local CLI). Each program uses the active login and environment. To use different accounts for the same provider, create a separate API connection for each.
+
+The version check runs only `--version` in a temporary directory with a five-second timeout. Success confirms the program printed a version. Sign-in, credit, model access and support for the options below still need separate verification.
+
+| Program | Non-interactive mode | Restrictions requested by AIHook Shell |
+| --- | --- | --- |
+| [Codex](https://developers.openai.com/codex/noninteractive/) | Ephemeral, read-only `exec` session | Skips user configuration and disables subagents, the shell, apps, hooks, local image viewing and web search. See the [configuration reference](https://developers.openai.com/codex/config-reference/). |
+| [Claude Code](https://code.claude.com/docs/en/cli-reference) | `-p` with JSON output | Disables built-in tools, MCP, slash commands, hooks and session saving. Passes an empty set of settings sources and leaves [bare mode](https://code.claude.com/docs/en/headless) off to use the existing login. |
+| [Gemini CLI](https://geminicli.com/docs/cli/headless/) | `--approval-mode plan` with JSON output | Trusts a new private working directory for this run only. Uses [temporary settings](https://geminicli.com/docs/reference/configuration/) to disable hooks, extensions, MCP and Skills and loads a [policy](https://geminicli.com/docs/reference/policy-engine/) that denies tool calls. |
+
+The workbench searches the system `PATH` for fixed executable names, excluding relative directories and npm project `.bin` directories. It accepts no custom executable paths or extra flags. Task and Skill text go through standard input without shell interpretation or raw binary attachments. In Gemini input, `@` becomes `\u0040` to avoid local file references.
+
+The CLI runs in a temporary directory outside your project. Cancellation or timeout terminates the process group. AIHook cleans up the directory after the call and leaves CLI diagnostics out of the task record. A policy conflict may cause the call to fail. AIHook will not relax restrictions and retry.
+
+These options do not provide OS-level isolation. Use only trusted programs and configurations. The CLI runs as your user and may use personal credentials, global context or administrator policies, write its own logs or caches and send text to its provider.
+
+## Local discovery and Ollama
+
+Open **智能体 → 扫描本机智能体** (Scan local agents). The scanner checks a fixed set of commands with `--version`. If Claude Code or OpenCode has a placeholder npm launcher, it looks for the matching native executable in the same installation, checking its declared version and platform. Broken launchers, such as a stale Pi link, appear as launch failures. Raw probe logs stay out of the browser. Scan results disappear when the service exits.
+
+The scan reads the [Ollama model list](https://docs.ollama.com/api/tags) at `127.0.0.1:11434`. Models added here use the [native chat API](https://docs.ollama.com/api/chat) and AIHook checks the model name and digest on each request. During audits it asks for a structured verdict and applies the usual evidence checks. The default [thinking controls](https://docs.ollama.com/capabilities/thinking) are `low` for GPT-OSS and `think: false` for other models. A manually configured **Ollama** preset with `/v1` uses the OpenAI-compatible API.
+
+## Quotas, limits and troubleshooting
+
+**A recognized credit or token exhaustion signal stops the live run.** This includes HTTP 402, explicit billing codes such as `insufficient_quota` or `insufficient_balance` and recognized standalone exhaustion notices. The workbench cancels local parallel requests and terminates the CLI process group for that call. It does not retry, switch accounts or fall back to a demo.
+
+AIHook relies on service responses and does not poll account balances. A discussion of token usage, context truncation or HTTP 429 on its own does not establish depletion. Other request errors follow the normal failure path and stop the task. Work already received by a remote service may continue and incur charges after local cancellation. Check remote status before repeating any operation, especially a tool that writes data.
+
+| Scope | Limit |
+| --- | --- |
+| Model API, A2A or local CLI call | 120 seconds |
+| MCP operation | 60 seconds |
+| HTTP traffic | 20 MiB request body, 1 MiB of response bodies in total per operation |
+| CLI traffic | 1 MiB of standard input and 1 MiB of combined output |
+| Individual text result | 65,536 UTF-16 code units |
+
+For HTTP 401 or 403, check the key, account permissions and destination. For HTTP 404, check the base path, API type and whether you supplied a suffix the client already appends. For JSON-RPC errors, check the A2A version or MCP tool name and arguments. The gateway withholds raw remote error bodies from the UI to limit accidental exposure of credentials or task content.
+
+Run the following from the repository root to check request construction, parsing, error handling, CLI arguments and environment, cancellation and cleanup.
+
+```sh
+node --test server/gateway.test.mjs server/cli.test.mjs
+```
+
+These tests use temporary loopback services and stand-in executables. They do not contact real accounts or installed agents. To verify a deployment separately, use an authorized account and a small task with a known answer.

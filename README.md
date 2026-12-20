@@ -1,6 +1,38 @@
 # AIHook Shell
 
-在一个工作台上组织 **2 到 6 个智能体**，让它们分别提案、讨论分歧、交叉审计，再把修订结果合成一份可导出的方案。
+简体中文 · [English](README.en.md) · [GitHub Releases](https://github.com/winson-AI/AIHook-Shell/releases)
+
+把 **2 到 6 个智能体**放到同一个任务里。你可以让不同服务商、不同账号或本机模型各出一份方案，为每位成员指定独立审计员，讨论分歧并反复修改，最后导出合并稿和审计记录。适合比较技术方案、审阅文档、规划行程等需要多方判断的任务。
+
+## 下载与安装 v0.4.0
+
+**[全部文件与更新说明](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.4.0)** · [SHA-256 校验清单](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/SHA256SUMS.txt) · [两分钟演示](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4)
+
+| 平台 | 下载 | 安装与启动 |
+| --- | --- | --- |
+| macOS | [Apple 芯片](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Shell-0.4.0-macOS-arm64.zip) · [Intel](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Shell-0.4.0-macOS-x64.zip) | 完整解压，双击 `AIHook.command`。 |
+| Windows | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Shell-0.4.0-Windows-x64.zip) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Shell-0.4.0-Windows-arm64.zip) | 选择「全部解压」，在解压目录双击 `AIHook.cmd`。 |
+| Linux（glibc） | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Shell-0.4.0-Linux-x64.tar.gz) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Shell-0.4.0-Linux-arm64.tar.gz) | 解压后在目录中打开终端，运行 `./AIHook.sh`。 |
+| Android 8.0+ | [正式签名通用 APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Nearby-0.4.0-Android.apk) | 在手机打开 APK，按提示安装「AIHook 附近」。旧调试版签名不同，如遇冲突先备份再卸载旧版。[安装与升级](mobile/android/README.md) |
+| HarmonyOS 6.0.1+ | [DevEco 工程 ZIP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Nearby-0.4.0-HarmonyOS-Project.zip) · [未签名 HAP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Nearby-0.4.0-HarmonyOS-unsigned.hap) | **需要签名，无法直接安装。** 解压工程，用 DevEco Studio 为目标手机配置签名并运行。HAP 仅供已有签名环境的开发者使用。[签名与安装](mobile/harmony/README.md) |
+| iOS / iPadOS 17+ | [Xcode 工程](mobile/ios/) | 在 Mac 上选择自己的开发团队并签名运行。[安装指南](mobile/ios/README.md) |
+
+### 第一次使用
+
+1. **先启动桌面端。** 便携包自带 Node.js 和已构建的工作台，无需安装开发工具。选择上表中与你的处理器匹配的文件。GitHub 自动生成的 Source code 压缩包需要从源码构建。
+2. **打开浏览器。** 启动器会尝试打开 [本机工作台](http://127.0.0.1:4387/)。保留终端窗口。点击「回放」，选择任意成员查看提案、审计员及修改意见。体验示例无需账号。
+3. **按需连接手机。** 安装「AIHook 附近」可在电脑主持的房间中通话。只想查看进度或留言时，直接通过「设备 → 局域网」扫码打开[浏览器共享页](docs/devices.md)，鸿蒙也可使用。
+4. **停止或升级。** 在终端按 Ctrl+C 停止服务。升级时解压到新目录再启动。便携版把记录保存在用户主目录的 `.aihook-shell/`，可用 `AIHOOK_DATA` 指定其他位置。避免两个进程同时使用同一数据目录。
+
+桌面启动器未经 Apple 公证或 Windows 代码签名。首次打开前可用 `shasum -a 256 文件名`（macOS）、`Get-FileHash 文件名`（PowerShell）或 `sha256sum 文件名`（Linux）与上方校验清单比对。若受系统限制，请参阅 [Apple 的打开应用说明](https://support.apple.com/zh-cn/102445) 或使用下方源码方式。
+
+### 按平台选择功能
+
+- 跨平台可用在线 API、A2A、MCP、Skills 和本机 Ollama。直接调用已登录的 CLI 适用于 macOS 和 Linux，已安装桌面应用检测适用于 macOS。
+- 附近通话使用临时证书。macOS 使用系统 OpenSSL 和 Bonjour 广播，其他平台请用邀请链接加入。Linux 需在 `/usr/bin/openssl` 提供 OpenSSL 3 或更高版本。Windows 需先把 `AIHOOK_OPENSSL` 设置为受信任的 OpenSSL 3 或更高版本可执行文件的绝对路径。
+- 本版在 Apple 芯片 Mac 上验证桌面启动，在 Android 模拟器上验证 APK 安装和升级。Windows、Linux 和 Intel Mac 包尚未在对应系统实机运行。鸿蒙工程已验证可构建，调试签名仅对授权设备生效，详见[华为分发说明](https://developer.huawei.com/consumer/cn/doc/App/agc-help-releasefaq-0000001110342644/)。
+
+## 看一次完整协作
 
 [![AIHook Shell 两分钟产品演示，点击下载 MP4](video/cover.jpg)](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4)
 
@@ -15,7 +47,7 @@
 
 </details>
 
-## 从 GitHub 启动
+## 从源码启动
 
 安装 Node.js 22.14 或更高版本后，在终端运行以下命令。
 
@@ -29,13 +61,7 @@ npm start
 
 打开[本机工作台](http://127.0.0.1:4387/)，点击「回放」即可体验六个示例成员如何设计旅行助手。演示无需 API 密钥。移动端请查看 [Android](mobile/android/README.md)、[iOS](mobile/ios/README.md) 和 [HarmonyOS](mobile/harmony/README.md) 的构建与签名说明。
 
-## 使用预构建包
-
-需要 Node.js 22.14 或更高版本。预构建包已包含前端页面及服务端所需的 ws 模块，可以离线启动。附近通话还需系统的 /usr/bin/openssl，macOS 自动发现使用 /usr/bin/dns-sd。
-
-- macOS 可在解压后双击 `AIHook.command`。使用期间保留终端窗口。
-- 也可以在项目根目录执行 `npm start`，再打开 [本机工作台](http://127.0.0.1:4387/)。
-- 停止服务时在终端按 Control + C。端口冲突时可用 `PORT=4389 npm start`。请避免不同实例同时使用同一数据目录。
+端口冲突时可用 `PORT=4389 npm start`（macOS / Linux）。
 
 第一次打开会看到六个模拟成员的旅行助手示例。点击「回放」查看协作顺序，悬停或聚焦成员查看谁负责审计，点击成员阅读其提案和审计意见。移动端点击「动态」展开记录。演示使用离线脚本，不调用账号，不分析附件或执行技能。工具库中主动发起的 MCP 请求会实际访问指定服务。
 
@@ -45,7 +71,7 @@ npm start
 
 **鸿蒙手机也可以通过 USB 通话。** 用 DevEco Studio 签名安装[原生客户端](mobile/harmony/README.md)，通过数据线连接一台已授权的华为手机。在电脑选「鸿蒙 USB」，点击「开启 USB 发现」。手机点「查找 USB 主机」，核对指纹并输入桌面配对码。此模式无需 Wi-Fi。
 
-1. 让手机与电脑接入同一可信 Wi-Fi。Android 可按[构建说明](mobile/android/README.md)生成调试版 APK。iPhone、iPad 需用 Xcode 打开 [iOS 工程](mobile/ios/AIHook.xcodeproj)并签名安装。
+1. 让手机与电脑接入同一可信 Wi-Fi。Android 可[安装已签名的通用 APK](mobile/android/README.md)。iPhone、iPad 需用 Xcode 打开 [iOS 工程](mobile/ios/AIHook.xcodeproj)并签名安装。
 2. 在手机上打开 AIHook 附近，搜索房间，核对电脑显示的 8 位指纹尾码，输入 6 位配对码。也可以使用邀请链接，iOS 客户端还可直接扫码。可从系统分享菜单经隔空投送或快速分享把邀请交给可信伙伴。
 3. 呼叫已加入的设备，对方接听后可双向语音通话。选中智能体后可听写、发送问题和朗读回答。通话由电脑中转，开启后 15 分钟自动断开，也可提前关闭。
 
@@ -88,7 +114,7 @@ npm start
 
 - 桌面工作台只监听本机回环地址。局域网任务进度共享使用独立的明文 HTTP 端口，限时 15 分钟，只在可信网络启用。持有配对链接的人可看到最新任务标题（提示词前 36 字）、成员名及阶段摘要。新任务也会切换到共享页。设备留言仅进入记录，不自动作为模型指令。
 - API 密钥和连接配置仅驻留当前服务进程，重启后需要重新添加。本机 CLI 可以读取自己的登录状态和配置，请只使用可信程序。
-- 默认数据目录为项目下的 `.aihook/`，可通过环境变量 `AIHOOK_DATA` 指定。任务、消息、技能及审计记录为本机明文 JSON。附件原文件不单独保存，但文件名及模型引用的内容可能进入记录。用「历史」和「工具库」分别删除记录和技能。
+- 便携版默认使用主目录下的 `.aihook-shell/`，源码启动默认使用项目下的 `.aihook/`，可通过环境变量 `AIHOOK_DATA` 指定。任务、消息、技能及审计记录为本机明文 JSON。附件原文件不单独保存，但文件名及模型引用的内容可能进入记录。用「历史」和「工具库」分别删除记录和技能。
 - 真实任务会将输入、选定技能与协作材料发送至所选连接。请勿在任务中粘贴密钥。不同团队可使用不同数据目录。
 
 ## 源码与测试
@@ -97,7 +123,7 @@ npm start
 
 - `npm test` 运行服务端单元和集成测试。测试使用临时目录、回环服务和 CLI 替身。
 - `npm run build && npm run test:ui` 使用已安装的 Chrome 运行 Playwright 浏览器测试，默认测试端口为 4388。测试使用临时数据目录，不会使用真实模型账号或设备。
-
-- 生成发布包前需准备 Android 调试 APK，再运行 `npm run build && python3 scripts/package.py`。脚本只收录项目源代码、说明、静态页面、移动端项目、调试 APK 和桌面生产依赖。鸿蒙工程仅附未配置签名的模板，本机调试 HAP、开发证书和自检音频不随包分发。
+- 在 macOS 或 Linux 用 `npm run build && python3 scripts/package-desktop.py` 生成桌面便携包。脚本从 Node.js 官网下载六种运行时并校验 SHA-256，产物位于 `.aihook/release-v0.4.0/assets/`。
+- 如需包含源码的本地开发包，先准备 Android 调试 APK，再运行 `npm run build && python3 scripts/package.py`。脚本只收录项目源代码、说明、静态页面、移动端项目、调试 APK 和桌面生产依赖。鸿蒙工程仅附未配置签名的模板，本机调试 HAP、开发证书和自检音频不随包分发。
 
 界面图标包含 [Lobe Icons](https://github.com/lobehub/lobe-icons) 和 [Lucide](https://lucide.dev/)。第三方开源许可见 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)。

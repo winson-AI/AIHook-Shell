@@ -1,8 +1,18 @@
 # AIHook 附近 · Android
 
-适用于 Android 8.0 及以上。按下文的「构建与验证」步骤生成调试 APK，用于本地试用。
+[English](README.en.md) · [项目首页](../../README.md) · [v0.4.0 发布页](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.4.0)
+
+**[下载 Android 通用安装包（APK）](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Nearby-0.4.0-Android.apk)**　适用于 Android 8.0 及以上。手机端通过局域网连接运行 AIHook Shell 的电脑。
 
 <img src="./screenshots/home.png" width="210" alt="连接首页"> <img src="./screenshots/call.png" width="210" alt="设备通话"> <img src="./screenshots/agent.png" width="210" alt="离线测试问答">
+
+## 安装与升级
+
+1. 用手机打开上面的 APK 下载链接，下载完成后点开文件。安装无需 Android Studio 或 USB 调试。
+2. 若系统提示需要权限，仅为打开文件的浏览器或文件管理器[允许安装未知应用](https://support.google.com/android/answer/9457058?hl=zh-Hans)。点击「安装」，完成后可关闭该权限。
+3. 打开「AIHook 附近」。若已有自行构建的调试版，签名不同会导致安装冲突。请先保留需要的本地数据，再卸载旧版并安装正式版。卸载会清除应用数据。
+
+正式版使用应用专用签名，包名为 `io.aihook.nearby`。同一签名的后续版本可直接覆盖升级。
 
 ## 第一次连接
 
@@ -31,6 +41,8 @@
 ```
 
 Gradle 包装器为 8.13，AGP 为 8.11.1。若已有完整构建缓存，可用 `./checks/build-offline.sh` 离线构建。该脚本使用 Python 3 在项目构建目录中临时映射本机依赖缓存。许可和来源见 [第三方说明](THIRD_PARTY_NOTICES.txt)，APK 中也包含副本。
+
+`./gradlew :app:assembleRelease` 或 `./checks/build-offline.sh release` 生成 `app/build/outputs/apk/release/app-release-unsigned.apk`。自行分发前请按 [Android 签名指南](https://developer.android.com/studio/publish/app-signing) 使用自己的密钥签名，并用 [apksigner](https://developer.android.com/tools/apksigner) 验证。下载发布页上的 APK 可直接安装。
 
 `checks/run.sh` 运行 36 项 JVM 校验，覆盖私网地址、重复参数、畸形端口、口令、指纹、叶证书不匹配及证书有效期。测试证书在本机临时生成并删除。
 

@@ -13,10 +13,23 @@ import { checkServerIdentity, connect } from 'node:tls'
 import WebSocket from 'ws'
 import { createApi } from './api.mjs'
 import { localHdc } from './harmony-usb.mjs'
-import { createNearby } from './nearby.mjs'
+import { createNearby, nearbyOpenSSL } from './nearby.mjs'
 
 const loopback = { address: '127.0.0.1', advertise: false }
 const origin = 'http://127.0.0.1:4387'
+
+test('nearby TLS uses system OpenSSL or an explicit absolute executable path', () => {
+  for (const platform of ['darwin', 'linux']) {
+    assert.equal(nearbyOpenSSL(platform), '/usr/bin/openssl')
+    assert.equal(nearbyOpenSSL(platform, '/opt/bin/openssl'), '/opt/bin/openssl')
+    assert.throws(() => nearbyOpenSSL(platform, './openssl'), /AIHOOK_OPENSSL/)
+  }
+  const windows = 'C:\\Program Files\\OpenSSL\\bin\\openssl.exe'
+  assert.equal(nearbyOpenSSL('win32', windows), windows)
+  for (const input of [undefined, 'openssl.exe', 'C:openssl.exe', '\\bin\\openssl.exe', '//host/bin/openssl.exe', 'C:/bin/openssl.cmd']) {
+    assert.throws(() => nearbyOpenSSL('win32', input), /AIHOOK_OPENSSL/)
+  }
+})
 
 async function pinnedConnection(state, expectedHost = loopback.address) {
   const params = new URL(state.url).searchParams

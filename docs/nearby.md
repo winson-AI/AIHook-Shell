@@ -1,19 +1,21 @@
 # 附近通话
 
+[English](nearby.en.md) · [项目首页](../README.md) · [v0.4.0 发布页](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.4.0)
+
 ![桌面开启附近发现](nearby.png)
 
 附近通话让鸿蒙手机、iPhone、iPad、Android 手机、桌面和兼容设备在同一局域网里建立联系。电脑上的 AIHook Shell 主持房间、转发语音，可选接入一个本机智能体。两台手机也可互相呼叫，通话期间需保持电脑服务运行。
 
 ## 安装与第一次通话
 
-1. **在电脑上开启房间。** 运行桌面包的 `AIHook.command` 或 `npm start`。点击右上角电话图标，设置设备名。想与本机模型问答时，先从「智能体」扫描并添加 Ollama 模型，再在这里选择它。点击「开启附近发现」，在系统询问时允许本地网络访问。
-2. **在手机上安装客户端。** Android 8.0 及以上可按 [Android 安装指南](../mobile/android/README.md)从源码构建。iOS / iPadOS 17 及以上需用 Xcode 打开 [AIHook.xcodeproj](../mobile/ios/AIHook.xcodeproj)，在 Signing & Capabilities 选择自己的开发团队，选中设备后运行。鸿蒙 6.0.1 设备参见[原生客户端工程与安装](../mobile/harmony/README.md)。请仅安装来自可信来源的包。
+1. **在手机上安装客户端。** Android 8.0 及以上可[下载 APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Nearby-0.4.0-Android.apk)，按 [Android 安装指南](../mobile/android/README.md)安装。iOS / iPadOS 17 及以上需用 Xcode 打开 [AIHook.xcodeproj](../mobile/ios/AIHook.xcodeproj)，在 Signing & Capabilities 选择自己的开发团队，选中设备后运行。鸿蒙 6.0.1 及以上需按[原生客户端安装指南](../mobile/harmony/README.md)在 DevEco Studio 中为目标设备签名安装。请仅安装来自可信来源的包。
+2. **在电脑上开启房间。** 按[桌面端安装说明](../README.md)启动工作台。点击右上角电话图标，设置设备名。想与本机模型问答时，先从「智能体」扫描并添加 Ollama 模型，再在这里选择它。点击「开启附近发现」，在系统询问时允许本地网络访问。
 3. **发现与配对。** 手机与电脑连接同一可信 Wi-Fi，在手机端开始搜索。选择与电脑上同名的 AIHook 房间，核对证书指纹末 8 位，输入桌面的 6 位配对码。发现阶段不会列出成员，配对完成才显示可呼叫对象。每个浏览器标签页是独立成员。
 4. **邀请同伴。** 可以复制邀请链接，iOS 还支持应用内扫码。分享时从系统菜单选用可用的 [AirDrop](https://support.apple.com/en-us/119857) 或 [Quick Share](https://support.google.com/android/answer/9286773)。接收端若没有自动唤起应用，请复制完整的 `aihook://join?…` 并在客户端粘贴。邀请包含配对码和证书指纹，收到链接的同网设备可以加入和转发，请保护剪贴板和截图。系统分享不会提供通讯录或 AirDrop 附近人员名单。
 5. **发起通话。** 点击设备旁的呼叫，对方接听并授权麦克风后可双向说话。可以静音或挂断。30 秒无人接听将取消。手机通话期间保持应用前台。桌面关闭正在通话的弹窗会挂断，关闭待机窗口仍可接听。
 6. **结束共享。** 电脑点击「关闭附近发现」，所有成员断开，旧邀请失效。每个房间从开启算起最多 15 分钟，到时会结束进行中的通话。再次开启会生成新的邀请。
 
-[Android 界面与安装](../mobile/android/README.md) · [iOS 签名与运行](../mobile/ios/README.md)
+[Android 界面与安装](../mobile/android/README.md) · [iOS 签名与运行](../mobile/ios/README.md) · [鸿蒙签名与运行](../mobile/harmony/README.md)
 
 ## 用 USB 连接鸿蒙真机
 
@@ -31,7 +33,7 @@
 
 ## 连接范围和排错
 
-- **发现列表为空。** 在 macOS 开启后通过 Bonjour 发布 `_aihook._tcp.`，iOS 使用 [NetServiceBrowser](https://developer.apple.com/documentation/foundation/netservicebrowser)，Android 使用[网络服务发现](https://developer.android.com/develop/connectivity/wifi/use-nsd)。检查本地网络权限、防火墙和 Wi-Fi 的访客隔离。若组播受限，尝试扫码或粘贴邀请。桌面端需要可用的 `/usr/bin/openssl` 和私有 IPv4 网卡。无 Bonjour 发布时仍可使用链接加入。
+- **发现列表为空。** 在 macOS 开启后通过 Bonjour 发布 `_aihook._tcp.`，iOS 使用 [NetServiceBrowser](https://developer.apple.com/documentation/foundation/netservicebrowser)，Android 使用[网络服务发现](https://developer.android.com/develop/connectivity/wifi/use-nsd)。检查本地网络权限、防火墙和 Wi-Fi 的访客隔离。若组播受限，尝试扫码或粘贴邀请。Wi-Fi 模式需要私有 IPv4 网卡。macOS 使用系统 `/usr/bin/openssl`，Linux 默认使用同路径下的 OpenSSL 3 或更高版本。Windows 需在启动前将 `AIHOOK_OPENSSL` 设置为受信任的 OpenSSL 3 或更高版本可执行文件的本地绝对路径。无 Bonjour 发布时仍可使用链接加入。
 - **看到邀请但无法连接。** 确认双方在同一子网、电脑服务保持运行、邀请仍有效。换网后重新建房。指纹不符时停止加入，直接从可信桌面重新获取邀请。系统分享只负责传递邀请，通话仍需同网可达。
 - **没有声音。** 检查输入输出设备、静音、手机麦克风权限和系统语音包。桌面请从 `http://127.0.0.1:4387/` 打开，浏览器[麦克风访问](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)需要安全上下文。任务进度页不提供语音通话。
 - **支持的设备。** 设备或智能音箱需要实现下面的协议，或运行配套客户端。该功能不会枚举任意蓝牙外设、扫描未知网络服务或调用普通电话号码。

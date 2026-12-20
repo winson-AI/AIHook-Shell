@@ -7,10 +7,10 @@ import os
 os.chdir(Path(__file__).resolve().parent.parent)
 version = json.loads(Path("package.json").read_text())["version"]
 roots = """
-    README.md THIRD_PARTY_NOTICES.txt AIHook.command package.json package-lock.json
+    README.md README.en.md THIRD_PARTY_NOTICES.txt AIHook.command package.json package-lock.json
     index.html vite.config.js tsconfig.json playwright.config.js .prettierrc.json .gitignore
     dist public src server tests docs mobile scripts node_modules/ws
-    video/cover.jpg video/README.md video/AIHook-Shell.zh-CN.srt video/AIHook-Shell.en.srt
+    video/cover.jpg video/README.md video/README.en.md video/AIHook-Shell.zh-CN.srt video/AIHook-Shell.en.srt
 """.split()
 apk = Path("mobile/android/AIHook-Nearby-debug.apk")
 for file in (apk, Path("dist/index.html"), Path("node_modules/ws/package.json"), Path("node_modules/ws/LICENSE")):

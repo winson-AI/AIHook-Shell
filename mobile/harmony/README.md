@@ -1,12 +1,18 @@
 # AIHook 附近 · HarmonyOS
 
-ArkTS 和 ArkUI 原生客户端，应用包名为 `io.aihook.nearby`。本工程面向 HarmonyOS 6.0.1（API 21），本机使用 DevEco Studio 6.0.1 构建。客户端由应用前台管理通话，在离开应用或断开连接时释放麦克风。服务端及模型运行在电脑上。
+简体中文 · [English](README.en.md) · [AIHook Shell v0.4.0](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.4.0)
+
+[下载 HarmonyOS 工程 ZIP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Nearby-0.4.0-HarmonyOS-Project.zip) 后，请在电脑上用 DevEco Studio 为目标设备签名安装。ZIP 中没有证书或可直接安装的 HAP。调试签名仅适用于对应 Profile 授权的设备。参见[华为应用分发说明](https://developer.huawei.com/consumer/cn/doc/App/agc-help-releasefaq-0000001110342644/)。
+
+这是 AIHook Shell v0.4.0 的 ArkTS 和 ArkUI 原生客户端，独立版本为 1.0.0，应用包名为 `io.aihook.nearby`。手机或平板需运行 HarmonyOS 6.0.1（API 21）或更高版本。请保持应用在前台，离开应用或断开连接时会释放麦克风。房间服务和可选的本地模型运行在电脑上。
 
 ## 构建和安装
 
-1. 用 DevEco Studio 打开此目录。如果没有 `build-profile.json5`，从 `build-profile.template.json5` 复制一份。请保留现有的本机签名配置。
-2. 连接并授权调试设备。在项目结构的 Signing Configs 中为当前设备配置[开发签名](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides-V3/ohos-auto-configuring-signature-information-0000001271659465-V3/)。使用自己的应用标识时同步更新 AppScope/app.json5 和相应启动命令。私人签名文件留在本机。
-3. 选择 entry 和目标手机，点击运行。也可以在已配置 DevEco 工具链的终端执行下面的命令，将 DEVICE 替换为已授权的目标设备标识。只安装签名后的 HAP。
+1. 安装 DevEco Studio 6.0.1 和 HarmonyOS SDK API 21。解压 ZIP 后，打开同时包含 `AppScope` 和 `entry` 的目录。ZIP 已含空白签名配置。若从 Git 克隆工程，在 `mobile/harmony` 内将 `build-profile.template.json5` 复制为 `build-profile.json5`，保留已有的本机配置。
+2. 在设备上启用开发者模式和 USB 调试，用数据线连接电脑并授权调试。进入 DevEco Studio 的 **File → Project Structure → Signing Configs**，登录开发者账号，为当前设备配置[调试 Profile](https://developer.huawei.com/consumer/cn/doc/app/agc-help-add-debugprofile-0000001914423102/)。如果账号无权使用默认包名，请将 `AppScope/app.json5` 的 `bundleName` 改成账号下可用的包名，并同步更新下方启动命令。证书、密钥和签名配置仅保留在本机。
+3. 选择 `entry` 和目标设备，点击 **Run**。首次启动后，按下方步骤连接桌面工作台。
+
+也可在已配置 DevEco 工具链和签名的终端中执行以下命令。将 `DEVICE` 替换为已授权的设备标识，确认生成了签名后的 HAP 再安装。
 
 ```sh
 hvigorw --mode module -p product=default -p module=entry@default -p buildMode=debug assembleHap --no-daemon
@@ -29,4 +35,4 @@ hdc -t DEVICE shell aa start -b io.aihook.nearby -a EntryAbility
 1. 分别检查同网搜索和 USB 发现。配对前核对指纹，配对后应看到桌面和选定模型。断开后重开房间，旧邀请不再有效。
 2. 在两端分别拨号，验证拒接、接听、计时、静音和挂断。观察手机发送与播放帧数，再由两人对读短句，分别确认清晰度、回声与延迟。帧计数不能证明听感。
 3. 在安静环境里，打开「普通话听写」说出「十七加二十八等于多少」，核对草稿、确认发送，检查本机模型回答和手机朗读。正常对话不需要测试文件。
-4. 需要可重复的数字音频测试时，在 Mac 上从此目录运行 `python3 checks/make-sample.py`，再构建调试包。它使用本地普通话声音生成不含用户录音的 question.pcm。已有文件会被保留。此时空白输入框下会提供「测试音频」和「扬声器与听写自检」。前者把测试 PCM 交给手机的离线识别器，后者经外放与麦克风输入。两者都只填草稿。移除该文件并重建即可隐藏测试选项。发布包不含该音频。
+4. 需要可重复的数字音频测试时，请使用[完整源码仓库](https://github.com/winson-AI/AIHook-Shell/tree/v0.4.0/mobile/harmony/checks)。在 Mac 上从 `mobile/harmony` 运行 `python3 checks/make-sample.py`，再构建调试包。脚本使用本地普通话声音生成 `question.pcm`，保留已有文件。此时空白输入框下会提供「测试音频」和「扬声器与听写自检」。前者把测试 PCM 交给手机的离线识别器，后者经外放与麦克风输入。两者都只填草稿。移除该文件并重建即可隐藏测试选项。工程 ZIP 不含测试音频和生成脚本。

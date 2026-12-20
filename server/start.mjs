@@ -1,7 +1,8 @@
 import { execFile } from 'node:child_process'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
-import { extname, resolve, sep } from 'node:path'
+import { homedir } from 'node:os'
+import { extname, join, resolve, sep } from 'node:path'
 import { createApi } from './api.mjs'
 
 const dev = process.argv.includes('--dev')
@@ -44,14 +45,22 @@ if (dev) {
   const { createServer: localVite } = await import('vite')
   vite = await localVite({ server: { middlewareMode: true, hmr: { server } } })
 }
-const openWindow = process.argv.includes('--open') && process.platform === 'darwin'
+const desktop = process.argv.includes('--desktop')
+const openWindow = (desktop || process.argv.includes('--open')) && process.env.AIHOOK_NO_OPEN !== '1'
 function show(port) {
   const url = 'http://127.0.0.1:' + port + '/'
   console.log('AIHook Shell  ' + url)
-  if (openWindow)
-    execFile('/usr/bin/open', [url], (err) => {
-      if (err) console.log('请在浏览器打开上面的地址。')
-    })
+  if (!openWindow) return
+  const browser = {
+    darwin: '/usr/bin/open',
+    linux: '/usr/bin/xdg-open',
+    win32: join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe'),
+  }[process.platform]
+  const fallback = () => console.log('Open the URL above in a browser. 请在浏览器打开上面的地址。')
+  if (!browser) return fallback()
+  execFile(browser, [url], { windowsHide: true }, (err) => {
+    if (err) fallback()
+  })
 }
 server.once('error', async (error) => {
   if (error.code !== 'EADDRINUSE') throw error
@@ -63,11 +72,13 @@ server.once('error', async (error) => {
     }).catch(() => undefined)
     if (probe?.headers.get('X-AIHook-Service') === 'AIHook-Shell') return show(port)
   }
-  console.error('端口 ' + port + ' 已占用，请检查已运行的工作台或使用 PORT 指定其他端口。')
+  console.error('Port ' + port + ' is in use. Set PORT to another port. 端口已占用，请使用 PORT 指定其他端口。')
   process.exit(1)
 })
 server.listen(port, '127.0.0.1', () => {
-  api = createApi({ directory: process.env.AIHOOK_DATA || '.aihook' })
+  const defaultData = desktop ? join(homedir(), '.aihook-shell') : '.aihook'
+  api = createApi({ directory: process.env.AIHOOK_DATA || defaultData })
+  if (desktop) console.log('Keep this window open. Press Ctrl+C to stop. 保留此窗口，按 Ctrl+C 停止。')
   show(server.address().port)
 })
 async function shutdown() {

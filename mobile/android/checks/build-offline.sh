@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # For machines with Gradle 8.13, AGP 8.11.1 and all runtime dependencies already cached.
 set -euo pipefail
+case "${1:-debug}" in
+    debug) task=:app:assembleDebug ;;
+    release) task=:app:assembleRelease ;;
+    *) echo "Usage: $0 [debug|release]" >&2; exit 2 ;;
+esac
 cd "$(dirname "$0")/.."
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$HOME/.gradle}"
@@ -35,4 +40,4 @@ settingsEvaluated { settings ->
 }
 GRADLE
 NEARBY_CACHE="$tmp/repo" ./gradlew --offline -I "$tmp/local.init.gradle" \
-    -Pandroid.aapt2FromMavenOverride="$aapt" :app:assembleDebug
+    -Pandroid.aapt2FromMavenOverride="$aapt" "$task"

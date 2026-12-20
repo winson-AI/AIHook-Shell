@@ -1,5 +1,7 @@
 # AIHook 附近 · iPhone / iPad
 
+[English](README.en.md) · [项目首页](../../README.md) · [附近通话](../../docs/nearby.md)
+
 独立 SwiftUI 客户端，支持 iOS / iPadOS 17 及以上。项目已生成，使用系统框架，无需安装手机端依赖。
 
 ## 安装和首次连接

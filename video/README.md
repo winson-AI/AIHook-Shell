@@ -1,5 +1,7 @@
 # AIHook Shell · 一个任务，六种视角
 
+[English](README.en.md)
+
 [下载两分钟宣传片](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4)　[中文字幕](AIHook-Shell.zh-CN.srt)　[English subtitles](AIHook-Shell.en.srt)
 
 影片采用 1080p 横屏、普通话合成旁白和原创电子配乐。画面自带简体中文字幕。可选英文字幕轨，也可以单独下载 SRT 文件。支持章节的播放器可以直接跳转到各个片段。
@@ -7,6 +9,7 @@
 | 时间 | 看点 |
 | --- | --- |
 | 00:00 | 六个智能体接到同一个旅行助手设计任务 |
+| 00:10 | 打开旅行助手演示，明确可随时调整行程的目标 |
 | 00:20 | 在团队编排中指定角色和审计员 |
 | 00:30 | 下雨后如何改行程，如何撤销 |
 | 00:40 | 审计员发现拒绝定位后无法继续规划 |

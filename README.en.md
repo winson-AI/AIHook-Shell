@@ -1,0 +1,115 @@
+# AIHook Shell
+
+[简体中文](README.md) · English · [GitHub Releases](https://github.com/winson-AI/AIHook-Shell/releases)
+
+Bring **two to six AI agents** to the same task. Give each agent a role and a separate reviewer. Compare proposals, ask the team to resolve disagreements, then export the result and its review history. Mix providers, accounts and local models to review code, compare designs, plan a trip or work through your own question.
+
+## Download and install v0.4.0
+
+**[All downloads and release notes](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.4.0)** · [SHA-256 checksums](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/SHA256SUMS.txt) · [Two-minute demo](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4)
+
+| Platform | Download | Get started |
+| --- | --- | --- |
+| macOS | [Apple silicon](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Shell-0.4.0-macOS-arm64.zip) · [Intel](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Shell-0.4.0-macOS-x64.zip) | Extract the ZIP and double-click `AIHook.command`. |
+| Windows | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Shell-0.4.0-Windows-x64.zip) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Shell-0.4.0-Windows-arm64.zip) | Select **Extract All**, then double-click `AIHook.cmd` in the extracted folder. |
+| Linux with glibc | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Shell-0.4.0-Linux-x64.tar.gz) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Shell-0.4.0-Linux-arm64.tar.gz) | Extract the archive and run `./AIHook.sh` from the extracted folder. |
+| Android 8.0+ | [Signed universal APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Nearby-0.4.0-Android.apk) | Open the APK on your phone to install AIHook Nearby. If an older debug build conflicts, save any data you need before uninstalling it. [Install and upgrade](mobile/android/README.en.md) |
+| HarmonyOS 6.0.1+ | [DevEco project ZIP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Nearby-0.4.0-HarmonyOS-Project.zip) · [Unsigned HAP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.4.0/AIHook-Nearby-0.4.0-HarmonyOS-unsigned.hap) | **Requires signing before installation.** Open the project in DevEco Studio, configure signing for your device and run it. The HAP is for developers with a signing setup. [Signing guide](mobile/harmony/README.en.md) |
+| iOS / iPadOS 17+ | [Xcode project](mobile/ios/) | On a Mac, select your development team, choose a device and run. [iOS guide](mobile/ios/README.en.md) |
+
+### First launch
+
+1. **Start the desktop host.** Choose the archive for your processor. It includes Node.js and the built workbench. The separate GitHub source archives require a build.
+2. **Keep the terminal open.** If your browser does not open automatically, go to the [local workbench](http://127.0.0.1:4387/). The interface currently uses Chinese. This guide includes the exact labels to look for.
+3. **Click 回放 (Replay)** for an offline example that needs no account. Hover over a member to see their reviewer. Click the member to read their proposal and review. The example uses a script. It does not analyze files or execute skills. Manually approved MCP requests contact the configured server.
+4. **Connect a phone if you like.** Install AIHook Nearby for voice calls. To follow progress and leave a note from a browser, choose **设备 → 局域网** (Devices → Local network) and scan the QR code. This also works on HarmonyOS without installing the native client.
+5. **Press Ctrl+C to stop.** To upgrade, stop the old process, extract the update into a new folder and use the new launcher. Desktop archives share a data folder called `.aihook-shell` in your home directory. Run only one service per data folder.
+
+The launchers have no Apple notarization or Windows code signature. Compare the download with the published checksum using `shasum -a 256 FILE` on macOS, `Get-FileHash FILE` in PowerShell or `sha256sum FILE` on Linux. If your system blocks the launcher, see [Apple’s guidance](https://support.apple.com/en-us/102445) or build from source below.
+
+### Platform differences
+
+- Model APIs, A2A, MCP, Skills and local Ollama are available across platforms. Direct CLI adapters support macOS and Linux. Desktop app detection is macOS-only.
+- Nearby calls use temporary certificates. macOS uses the system OpenSSL and advertises rooms through Bonjour. On other systems, share an invitation link. Linux needs OpenSSL 3+ at `/usr/bin/openssl`. On Windows, set `AIHOOK_OPENSSL` to the absolute path of a trusted OpenSSL 3+ executable before starting the desktop host.
+- We tested desktop startup on Apple silicon and APK installation and upgrades on an Android emulator. The Intel Mac, Windows and Linux builds have not yet been run on those systems. The HarmonyOS project builds successfully. A debug profile authorizes specific devices only. See [Huawei’s distribution FAQ](https://developer.huawei.com/consumer/cn/doc/App/agc-help-releasefaq-0000001110342644/).
+
+## Watch a team at work
+
+[![Play the two-minute product demo](video/cover.jpg)](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4)
+
+[Download MP4](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4) · [English subtitles](video/AIHook-Shell.en.srt) · [Chinese subtitles](video/AIHook-Shell.zh-CN.srt) · [Chapter guide](video/README.en.md)
+
+Rain changes a traveler’s plans. Six sample agents suggest alternate routes, confirmation and undo. One reviewer asks what happens when the traveler denies location access. The revised design lets the traveler enter a starting point by hand.
+
+<details>
+<summary>Desktop preview</summary>
+
+![Desktop workbench](docs/workspace.png)
+
+</details>
+
+## Connect agents
+
+Open **智能体 → 扫描本机智能体** (Agents → Scan local agents), then click **扫描并报到** (Scan). The scan checks supported CLI versions, lists installed desktop apps on macOS and reads local Ollama models on port 11434. It does not run inference.
+
+- **启动成功** means the version check succeeded. Verify that the CLI is signed in before using it. Choose **添加** (Add) for a supported adapter. Agents marked **仅检测** (Detection only) need a compatible API or A2A endpoint.
+- **本地模型** (Local models) lists candidates with local weights. Clicking **报到** (Check in) on one model loads it and asks for a fixed response. Large models may use substantial memory. Add two local models to try a live team without a cloud account.
+- You can also add OpenAI-compatible, Anthropic, Gemini or A2A endpoints directly. DeepSeek can use the OpenAI-compatible adapter. Provide a compatible endpoint for tools such as OpenClaw, Hermes, OpenCode, Pi or OpenHands. Saving a connection does not start a model call.
+
+## Run a task and review the result
+
+1. Select **配置实时团队** (Configure live team). Choose at least two connections, assign roles and pick a different connection to audit each member. Reviewers can be dedicated accounts. For a wider range of views, try different providers. The first member merges the proposals.
+2. Choose one to three review rounds. Describe your goal, constraints and acceptance criteria. Press Enter to submit or Shift+Enter for a new line. Check the recipients and call limit before confirming.
+3. Agents propose solutions independently and respond to their peers. Each reviewer must give a verdict, quote evidence and explain their decision. An invalid review triggers revision. Once all reviews pass, the team checks the merged draft again. An unresolved result remains a draft for review.
+4. Open **审计** (Audit) for verdicts and supporting evidence. Use the download button to export the review history. Open **成果** (Result) to copy or export Markdown. The next live task can include the previous task and up to 16,000 characters of its result.
+
+The workbench runs one task at a time. Check facts and test important results independently. For N members and up to R review rounds the orchestrator makes at most **(4N + 1) × R** agent calls. Use the stop button to cancel. A recognized balance or token exhaustion response stops the task and cancels local parallel requests without automatic retries or account switching. AIHook does not check balances in advance. Providers may still process or charge for requests they already received.
+
+## Tools and media
+
+| Feature | Behavior |
+| --- | --- |
+| Skills | Import a SKILL.md file or type instructions in **工具库** (Library). Select up to six skills to send as text to live agents and reviewers. Bundled scripts do not run. |
+| MCP | Connect over Streamable HTTP, list tools, inspect parameters and approve each invocation separately. Choose whether to attach text results to the task. |
+| Attachments | Drop or select files, paste images or record audio. Limits are six attachments, 9 MiB total and 60,000 characters of text. Model APIs accept images. Only the Gemini API receives audio and video. CLI and A2A connections receive text and media metadata. Results are text. |
+| Task sharing | Share a browser view over a trusted LAN or Android USB forwarding. iOS cable support is limited to detection. Viewers can leave notes without managing accounts or running commands. |
+
+[Connectors and protocols](docs/connectors.en.md) · [Device connections](docs/devices.en.md) · [Mobile layout](docs/mobile.png)
+
+## Nearby calls
+
+On the desktop, choose **设备 → 附近通话** (Devices → Nearby calls). Name the computer, optionally select a local Ollama model and click **开启附近发现** (Start nearby discovery). By default the room allows device calls only.
+
+1. Connect the phone and computer to the same trusted Wi-Fi. Find the room in AIHook Nearby or paste the invitation. Check the last eight characters of the fingerprint and enter the six-digit code if prompted. A full invitation includes that code. Share it privately.
+2. Tap **呼叫** (Call). The other participant accepts and grants microphone access. For a shared model, dictate a question, review the transcript, send it and play the answer. The desktop relays the audio. Rooms close after 15 minutes or when the host stops sharing.
+3. For HarmonyOS over USB, connect one authorized device to a Mac with DevEco Studio. Select **鸿蒙 USB → 开启 USB 发现** on the desktop and **查找 USB 主机** (Find USB host) on the phone. Verify the fingerprint and enter the pairing code. Wi-Fi is optional in this mode.
+
+[Pairing, calls and troubleshooting](docs/nearby.en.md) · [Call preview](docs/nearby.png)
+
+## Data and privacy
+
+- The workbench listens on loopback. LAN progress sharing uses a separate plain HTTP port for 15 minutes. Use a trusted network. Anyone with the link can see the latest task title (the first 36 characters), member names and stage summaries. New tasks replace older ones on the shared page. Notes stay in the log and are never automatically treated as instructions.
+- API keys and connections stay in memory until the service exits. Local CLIs can access their own login and configuration. Use trusted programs only.
+- The source build stores plain JSON under `.aihook/` in the project. Desktop archives use `.aihook-shell/` under your home directory. Override either with `AIHOOK_DATA`. Use **历史** (History) and **工具库** (Library) to delete tasks and skills. Original attachments are not stored separately, but names and quoted content may appear in history.
+- Live tasks send your inputs, selected skills and collaboration materials to the connections you choose. Keep secrets out of prompts.
+
+## Build from source and test
+
+Install Node.js 22.14 or newer, then run the following commands.
+
+```sh
+git clone https://github.com/winson-AI/AIHook-Shell.git
+cd AIHook-Shell
+npm ci
+npm run build
+npm start
+```
+
+Open [the local workbench](http://127.0.0.1:4387/). On macOS or Linux, use `PORT=4389 npm start` to change the port. Use `npm run dev` for development.
+
+- `npm test` runs server tests with temporary storage, loopback services and CLI fixtures.
+- `npm run build && npm run test:ui` runs Playwright in an installed Chrome browser on port 4388.
+- On macOS or Linux, `npm run build && python3 scripts/package-desktop.py` downloads six official Node.js runtimes, verifies the pinned hashes and writes portable archives to `.aihook/release-v0.4.0/assets/`.
+- To make a local development archive with sources, build the Android debug APK first and run `npm run build && python3 scripts/package.py`. The HarmonyOS project uses an unsigned template. The archive excludes local HAPs, developer certificates and test recordings.
+
+Icons include [Lobe Icons](https://github.com/lobehub/lobe-icons) and [Lucide](https://lucide.dev/). See [third-party notices](THIRD_PARTY_NOTICES.txt).

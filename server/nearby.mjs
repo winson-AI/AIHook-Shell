@@ -1,5 +1,6 @@
 import { execFile, spawn } from 'node:child_process'
 import {
+  createPrivateKey,
   generateKeyPairSync,
   randomBytes,
   randomInt,
@@ -10,7 +11,7 @@ import {
 import { createServer as http } from 'node:http'
 import { createServer as https } from 'node:https'
 import { BlockList } from 'node:net'
-import { networkInterfaces } from 'node:os'
+import { devNull, networkInterfaces } from 'node:os'
 import { promisify } from 'node:util'
 import { WebSocket, WebSocketServer } from 'ws'
 import { HarmonyUsbError, openHarmonyUsb } from './harmony-usb.mjs'
@@ -43,18 +44,34 @@ async function wifiInterface() {
   throw Error('请将电脑和手机连接至同一个 Wi-Fi，再开启附近通话')
 }
 
-async function certificate(address) {
-  // Feed the key through stdin. No private keys or trust settings are written to the Mac.
-  const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
-  const key = privateKey.export({ type: 'pkcs8', format: 'pem' })
+export function nearbyOpenSSL(platform, configured) {
+  // Never search PATH or use drive-relative or network paths on Windows.
+  if (platform === 'win32') {
+    if (/^[A-Za-z]:[\\/].+\.exe$/i.test(configured || '')) return configured
+  } else {
+    if (!configured) return '/usr/bin/openssl'
+    if (configured.startsWith('/')) return configured
+  }
+  throw Error('请将 AIHOOK_OPENSSL 设置为可信 OpenSSL 3 或更高版本的可执行文件绝对路径')
+}
+
+async function certificate(address, executable) {
+  // macOS ships LibreSSL. Elsewhere Node's stdin socket cannot be reopened via
+  // /dev/stdin. An empty OpenSSL config prevents default_keyfile from writing a
+  // key to disk, so req returns both PEM blocks through its private stdout pipe.
+  const mac = process.platform === 'darwin' && executable === '/usr/bin/openssl'
+  const key = mac && generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey
+    .export({ type: 'pkcs8', format: 'pem' })
+  const keyArgs = mac
+    ? ['-key', '/dev/stdin']
+    : ['-config', devNull, '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-noenc']
   const request = run(
-    '/usr/bin/openssl',
+    executable,
     [
       'req',
       '-new',
       '-x509',
-      '-key',
-      '/dev/stdin',
+      ...keyArgs,
       '-days',
       '1',
       '-sha256',
@@ -69,13 +86,20 @@ async function certificate(address) {
       '-addext',
       'extendedKeyUsage=serverAuth',
     ],
-    { env: {}, timeout: 5000, maxBuffer: 16_384 },
+    { env: {}, timeout: 5000, maxBuffer: 16_384, windowsHide: true },
   )
-  request.child.stdin.on('error', () => {}) // execFile handles early exits.
-  request.child.stdin.end(key)
-  const { stdout: cert } = await request
-  const fp = new X509Certificate(cert).fingerprint256.replaceAll(':', '').toLowerCase()
-  return { key, cert, fp }
+  if (key) {
+    request.child.stdin.on('error', () => {}) // execFile handles early exits.
+    request.child.stdin.end(key)
+  }
+  const { stdout } = await request
+  const cert = new X509Certificate(stdout)
+  const fp = cert.fingerprint256.replaceAll(':', '').toLowerCase()
+  return {
+    key: key || createPrivateKey(stdout).export({ type: 'pkcs8', format: 'pem' }),
+    cert: cert.toString(),
+    fp,
+  }
 }
 
 function announce({ iface, address }, port, fp) {
@@ -426,8 +450,9 @@ export function createNearby(
       harmonyUsb || address === loopback ? { address: loopback, prefix: 32 } : await wifiInterface()
     // The Android emulator maps this host to the Mac's loopback. Never bind to the alias.
     network.host = emulator && !harmonyUsb ? '10.0.2.2' : network.address
-    const { key, cert, fp } = await certificate(network.host).catch(() => {
-      throw Error('无法生成临时通话证书，请检查 /usr/bin/openssl')
+    const executable = nearbyOpenSSL(process.platform, process.env.AIHOOK_OPENSSL)
+    const { key, cert, fp } = await certificate(network.host, executable).catch(() => {
+      throw Error('无法生成临时通话证书，请检查系统 OpenSSL 或 AIHOOK_OPENSSL 配置')
     })
     const info = {
       active: true,
