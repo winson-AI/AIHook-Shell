@@ -1,10 +1,14 @@
 # AIHook Shell · 一个任务，六种视角
 
-[English](README.en.md)
+[English](README.en.md) · [AIHook Shell 首页](../README.md) · **[下载 v0.5.0](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.5.0)**
 
-[下载两分钟宣传片](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4)　[中文字幕](AIHook-Shell.zh-CN.srt)　[English subtitles](AIHook-Shell.en.srt)
+**播放两分钟宣传片** · 普通话旁白 · 中文字幕 · 720p
 
-影片采用 1080p 横屏、普通话合成旁白和原创电子配乐。画面自带简体中文字幕。可选英文字幕轨，也可以单独下载 SRT 文件。支持章节的播放器可以直接跳转到各个片段。
+https://github.com/user-attachments/assets/40b6d4c6-1f78-44b3-b9c6-60689da8b923
+
+[下载 1080p 原片](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4) · [中文字幕](AIHook-Shell.zh-CN.srt) · [English subtitles](AIHook-Shell.en.srt)
+
+原片采用 1080p 横屏、普通话合成旁白和原创电子配乐。画面自带简体中文字幕。可选英文字幕轨，也可以单独下载 SRT 文件。支持章节的播放器可以直接跳转到各个片段。
 
 | 时间 | 看点 |
 | --- | --- |

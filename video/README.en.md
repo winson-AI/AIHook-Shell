@@ -1,12 +1,16 @@
 # AIHook Shell · One task, six perspectives
 
-[简体中文](README.md) · [AIHook Shell](../README.en.md)
+[简体中文](README.md) · [AIHook Shell](../README.en.md) · **[Download v0.5.0](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.5.0)**
 
-[Download the two-minute video](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4) · [English subtitles](AIHook-Shell.en.srt) · [Simplified Chinese subtitles](AIHook-Shell.zh-CN.srt)
+**Watch the two-minute demo** · Mandarin audio · English captions · 720p
+
+https://github.com/user-attachments/assets/ef8fe38a-5a9c-4bd9-b8c1-151d3a7fa395
+
+[Download the 1080p original](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4) · [English subtitles](AIHook-Shell.en.srt) · [Simplified Chinese subtitles](AIHook-Shell.zh-CN.srt)
 
 Six agents design a travel assistant. What happens when the traveler declines location access? Follow the proposal from the first itinerary through review, revision and a second check.
 
-The 1080p landscape video has synthesized Mandarin narration, an original electronic score and Simplified Chinese captions in the picture. Select the English subtitle track in your player, or load the English SRT file separately. Players with chapter support can jump between segments.
+The 1080p download has synthesized Mandarin narration, an original electronic score and Simplified Chinese captions in the picture. Select the English subtitle track in your player, or load the English SRT file separately. Players with chapter support can jump between segments.
 
 | Time | Scene |
 | --- | --- |

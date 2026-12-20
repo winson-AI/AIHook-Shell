@@ -1,14 +1,24 @@
-# AIHook Shell
+# AIHook Shell · A general-purpose workbench for AI agents
 
-[简体中文](README.md) · English · [GitHub Releases](https://github.com/winson-AI/AIHook-Shell/releases)
+[简体中文](README.md) · **[Download v0.5.0 on GitHub Releases](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.5.0)** · [Installation](#download-and-install) · [Choose a language](#choose-a-language)
 
-Bring **two to six AI agents** to the same task. Give each agent a role and a separate reviewer. Compare proposals, ask the team to resolve disagreements, then export the result and its review history. Mix providers, accounts and local models to review code, compare designs, plan a trip or work through your own question.
+Give **two to six agents** the same task. Combine local models with agents from different providers and accounts. Each agent gets its own reviewer. Compare proposals, follow revisions and export the final plan with its review history.
 
-## Download and install v0.5.0
+## Watch the two-minute demo
 
-**[All downloads and release notes](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.5.0)** · [SHA-256 checksums](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/SHA256SUMS.txt) · [Two-minute demo](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4)
+Can a travel assistant plan a route without location access? Watch six agents find and fix a gap in their design. **Mandarin audio · English captions · 720p**
 
-| Platform | Download | Get started |
+https://github.com/user-attachments/assets/ef8fe38a-5a9c-4bd9-b8c1-151d3a7fa395
+
+[Download the 1080p MP4](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4) · [Download English subtitles](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.en.srt) · [Chinese subtitles](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.zh-CN.srt) · [Chapters](video/README.en.md)
+
+The 1080p download includes a selectable English subtitle track.
+
+## Download and install
+
+Run the workbench on your computer to manage the team. Use AIHook Nearby on your phone to join voice calls or chat with a local model shared by the host. Both desktop and mobile support English and Simplified Chinese.
+
+| Platform | Download v0.5.0 | Get started |
 | --- | --- | --- |
 | macOS | [Apple silicon](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Shell-0.5.0-macOS-arm64.zip) · [Intel](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Shell-0.5.0-macOS-x64.zip) | Extract the ZIP and double-click `AIHook.command`. |
 | Windows | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Shell-0.5.0-Windows-x64.zip) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Shell-0.5.0-Windows-arm64.zip) | Select **Extract All**, then double-click `AIHook.cmd` in the extracted folder. |
@@ -16,6 +26,10 @@ Bring **two to six AI agents** to the same task. Give each agent a role and a se
 | Android 8.0+ | [Signed universal APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Nearby-0.5.0-Android.apk) | Open the APK on your phone to install AIHook Nearby. If an older debug build conflicts, save any data you need before uninstalling it. [Install and upgrade](mobile/android/README.en.md) |
 | HarmonyOS 6.0.1+ | [DevEco project ZIP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Nearby-0.5.0-HarmonyOS-Project.zip) · [Unsigned HAP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Nearby-0.5.0-HarmonyOS-unsigned.hap) | **Requires signing before installation.** Open the project in DevEco Studio, configure signing for your device and run it. The HAP is for developers with a signing setup. [Signing guide](mobile/harmony/README.en.md) |
 | iOS / iPadOS 17+ | [Xcode project](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Nearby-0.5.0-iOS-Project.zip) · [Simulator app](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Nearby-0.5.0-iOS-Simulator.zip) | Sign with Xcode for a physical device. The simulator app runs only in iOS Simulator on a Mac. [iOS guide](mobile/ios/README.en.md) |
+
+[SHA-256 checksums](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/SHA256SUMS.txt) · [All releases and notes](https://github.com/winson-AI/AIHook-Shell/releases)
+
+The launchers have no Apple notarization or Windows code signature. Compare the download with the published checksum using `shasum -a 256 FILE` on macOS, `Get-FileHash FILE` in PowerShell or `sha256sum FILE` on Linux. If your system blocks the launcher, see [Apple’s guidance](https://support.apple.com/en-us/102445) or [build from source](#build-from-source-and-test).
 
 ### Choose a language
 
@@ -34,11 +48,9 @@ Changes apply immediately and persist on this browser or device. Names, drafts a
 
 1. **Start the desktop host.** Choose the archive for your processor. It includes Node.js and the built workbench. The separate GitHub source archives require a build.
 2. **Keep the terminal open.** If your browser does not open automatically, go to the [local workbench](http://127.0.0.1:4387/). This guide includes Chinese labels for users switching between languages.
-3. **Click 回放 (Replay)** for an offline example that needs no account. Hover over a member to see their reviewer. Click the member to read their proposal and review. The example uses a script. It does not analyze files or execute skills. Manually approved MCP requests contact the configured server.
+3. **Click Replay (回放)** to [try the built-in example](#replay-the-built-in-example) offline without an account.
 4. **Connect a phone if you like.** Install AIHook Nearby for voice calls. To follow progress and leave a note from a browser, choose **设备 → 局域网** (Devices → Local network) and scan the QR code. This also works on HarmonyOS without installing the native client.
 5. **Press Ctrl+C to stop.** To upgrade, stop the old process, extract the update into a new folder and use the new launcher. Desktop archives share a data folder called `.aihook-shell` in your home directory. Run only one service per data folder.
-
-The launchers have no Apple notarization or Windows code signature. Compare the download with the published checksum using `shasum -a 256 FILE` on macOS, `Get-FileHash FILE` in PowerShell or `sha256sum FILE` on Linux. If your system blocks the launcher, see [Apple’s guidance](https://support.apple.com/en-us/102445) or build from source below.
 
 ### Platform differences
 
@@ -46,13 +58,11 @@ The launchers have no Apple notarization or Windows code signature. Compare the 
 - Nearby calls use temporary certificates. macOS uses the system OpenSSL and advertises rooms through Bonjour. On other systems, share an invitation link. Linux needs OpenSSL 3+ at `/usr/bin/openssl`. On Windows, set `AIHOOK_OPENSSL` to the absolute path of a trusted OpenSSL 3+ executable before starting the desktop host.
 - We tested language switching on Apple silicon, Android and iOS simulators, and a physical HarmonyOS device. The Intel Mac, Windows and Linux builds have not yet been run on those systems. The HarmonyOS project builds successfully. A debug profile authorizes specific devices only. See [Huawei’s distribution FAQ](https://developer.huawei.com/consumer/cn/doc/App/agc-help-releasefaq-0000001110342644/).
 
-## Watch a team at work
-
-[![Play the two-minute product demo](video/cover.jpg)](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4)
-
-[Download MP4](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4) · [English subtitles](video/AIHook-Shell.en.srt) · [Chinese subtitles](video/AIHook-Shell.zh-CN.srt) · [Chapter guide](video/README.en.md)
+## Replay the built-in example
 
 Rain changes a traveler’s plans. Six sample agents suggest alternate routes, confirmation and undo. One reviewer asks what happens when the traveler denies location access. The revised design lets the traveler enter a starting point by hand.
+
+Click **Replay** to follow the team's work. Hover over a member to see their reviewer. Click the member to read their proposal and review. The example uses an offline script. It does not analyze files or execute skills. Manually approved MCP requests contact the configured server.
 
 <details>
 <summary>Desktop preview</summary>

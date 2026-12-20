@@ -1,14 +1,22 @@
-# AIHook Shell
+# AIHook Shell · 通用多智能体协作工作台
 
-简体中文 · [English](README.en.md) · [GitHub Releases](https://github.com/winson-AI/AIHook-Shell/releases)
+[English](README.en.md) · **[下载 v0.5.0 · GitHub Release](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.5.0)** · [安装说明](#下载与安装) · [切换语言](#切换语言)
 
-把 **2 到 6 个智能体**放到同一个任务里。你可以让不同服务商、不同账号或本机模型各出一份方案，为每位成员指定独立审计员，讨论分歧并反复修改，最后导出合并稿和审计记录。适合比较技术方案、审阅文档、规划行程等需要多方判断的任务。
+让 **2 到 6 个智能体** 共同完成一项任务。不同服务商、不同账号的智能体可以和本地模型一起提案、讨论和修订。每位成员都有独立审计员，最终方案和审计记录均可导出。
 
-## 下载与安装 v0.5.0
+## 观看两分钟宣传片
 
-**[全部文件与更新说明](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.5.0)** · [SHA-256 校验清单](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/SHA256SUMS.txt) · [两分钟演示](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4)
+用户拒绝定位后，旅行助手还能规划路线吗？看六个智能体如何发现并补上设计漏洞。**普通话旁白 · 中文字幕 · 720p**
 
-| 平台 | 下载 | 安装与启动 |
+https://github.com/user-attachments/assets/40b6d4c6-1f78-44b3-b9c6-60689da8b923
+
+[下载 1080p 原片](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4) · [下载英文字幕](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.en.srt) · [下载中文字幕](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.zh-CN.srt) · [章节导览](video/README.md)
+
+## 下载与安装
+
+在电脑上启动工作台即可组织协作。手机端「AIHook 附近」可加入电脑主持的语音通话，也能向电脑上共享的本地模型提问。桌面和手机均支持简体中文与英文。
+
+| 平台 | 下载 v0.5.0 | 安装与启动 |
 | --- | --- | --- |
 | macOS | [Apple 芯片](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Shell-0.5.0-macOS-arm64.zip) · [Intel](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Shell-0.5.0-macOS-x64.zip) | 完整解压，双击 `AIHook.command`。 |
 | Windows | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Shell-0.5.0-Windows-x64.zip) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Shell-0.5.0-Windows-arm64.zip) | 选择「全部解压」，在解压目录双击 `AIHook.cmd`。 |
@@ -16,6 +24,10 @@
 | Android 8.0+ | [正式签名通用 APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Nearby-0.5.0-Android.apk) | 在手机打开 APK，按提示安装「AIHook 附近」。旧调试版签名不同，如遇冲突先备份再卸载旧版。[安装与升级](mobile/android/README.md) |
 | HarmonyOS 6.0.1+ | [DevEco 工程 ZIP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Nearby-0.5.0-HarmonyOS-Project.zip) · [未签名 HAP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Nearby-0.5.0-HarmonyOS-unsigned.hap) | **需要签名，无法直接安装。** 解压工程，用 DevEco Studio 为目标手机配置签名并运行。HAP 仅供已有签名环境的开发者使用。[签名与安装](mobile/harmony/README.md) |
 | iOS / iPadOS 17+ | [Xcode 工程](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Nearby-0.5.0-iOS-Project.zip) · [模拟器应用](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/AIHook-Nearby-0.5.0-iOS-Simulator.zip) | 真机需在 Xcode 签名。模拟器包只适用于 Mac 上的 iOS 模拟器。[安装指南](mobile/ios/README.md) |
+
+[SHA-256 校验清单](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.5.0/SHA256SUMS.txt) · [所有版本与更新说明](https://github.com/winson-AI/AIHook-Shell/releases)
+
+桌面启动器未经 Apple 公证或 Windows 代码签名。首次打开前可用 `shasum -a 256 文件名`（macOS）、`Get-FileHash 文件名`（PowerShell）或 `sha256sum 文件名`（Linux）与校验清单比对。若受系统限制，请参阅 [Apple 的打开应用说明](https://support.apple.com/zh-cn/102445) 或[从源码启动](#从源码启动)。
 
 ### 切换语言
 
@@ -33,11 +45,9 @@
 ### 第一次使用
 
 1. **先启动桌面端。** 便携包自带 Node.js 和已构建的工作台，无需安装开发工具。选择上表中与你的处理器匹配的文件。GitHub 自动生成的 Source code 压缩包需要从源码构建。
-2. **打开浏览器。** 启动器会尝试打开 [本机工作台](http://127.0.0.1:4387/)。保留终端窗口。点击「回放」，选择任意成员查看提案、审计员及修改意见。体验示例无需账号。
+2. **打开浏览器。** 启动器会尝试打开[本机工作台](http://127.0.0.1:4387/)。保留终端窗口。点击「回放」即可[体验内置示例](#回放内置示例)，无需账号。
 3. **按需连接手机。** 安装「AIHook 附近」可在电脑主持的房间中通话。只想查看进度或留言时，直接通过「设备 → 局域网」扫码打开[浏览器共享页](docs/devices.md)，鸿蒙也可使用。
 4. **停止或升级。** 在终端按 Ctrl+C 停止服务。升级时解压到新目录再启动。便携版把记录保存在用户主目录的 `.aihook-shell/`，可用 `AIHOOK_DATA` 指定其他位置。避免两个进程同时使用同一数据目录。
-
-桌面启动器未经 Apple 公证或 Windows 代码签名。首次打开前可用 `shasum -a 256 文件名`（macOS）、`Get-FileHash 文件名`（PowerShell）或 `sha256sum 文件名`（Linux）与上方校验清单比对。若受系统限制，请参阅 [Apple 的打开应用说明](https://support.apple.com/zh-cn/102445) 或使用下方源码方式。
 
 ### 按平台选择功能
 
@@ -45,13 +55,11 @@
 - 附近通话使用临时证书。macOS 使用系统 OpenSSL 和 Bonjour 广播，其他平台请用邀请链接加入。Linux 需在 `/usr/bin/openssl` 提供 OpenSSL 3 或更高版本。Windows 需先把 `AIHOOK_OPENSSL` 设置为受信任的 OpenSSL 3 或更高版本可执行文件的绝对路径。
 - 本版在 Apple 芯片 Mac、Android 模拟器、iOS 模拟器及鸿蒙真机上验证了语言切换。Windows、Linux 和 Intel Mac 包尚未在对应系统实机运行。鸿蒙工程已验证可构建，调试签名仅对授权设备生效，详见[华为分发说明](https://developer.huawei.com/consumer/cn/doc/App/agc-help-releasefaq-0000001110342644/)。
 
-## 看一次完整协作
-
-[![AIHook Shell 两分钟产品演示，点击下载 MP4](video/cover.jpg)](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4)
-
-**[两分钟产品演示 · MP4](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4)**　[中文字幕](video/AIHook-Shell.zh-CN.srt)　[English subtitles](video/AIHook-Shell.en.srt)　[分段导览](video/README.md)
+## 回放内置示例
 
 出发前突然下雨，旅行助手该怎么改行程？在内置案例里，六个示例成员讨论了备选路线、用户确认和一键撤销。审计员又追问了一句，“如果用户拒绝定位，怎么选出发点？”设计方案由此补上了手动选址。
+
+在工作台点击「回放」查看协作顺序。悬停或聚焦成员可查看谁负责审计，点击成员可阅读提案和审计意见。移动端点击「动态」展开记录。演示使用离线脚本，不调用账号、不分析附件，也不执行技能。工具库中主动发起的 MCP 请求会实际访问指定服务。
 
 <details>
 <summary>查看桌面工作台截图</summary>
@@ -59,24 +67,6 @@
 ![AIHook Shell 工作台](docs/workspace.png)
 
 </details>
-
-## 从源码启动
-
-安装 Node.js 22.14 或更高版本后，在终端运行以下命令。
-
-```sh
-git clone https://github.com/winson-AI/AIHook-Shell.git
-cd AIHook-Shell
-npm ci
-npm run build
-npm start
-```
-
-打开[本机工作台](http://127.0.0.1:4387/)，点击「回放」即可体验六个示例成员如何设计旅行助手。演示无需 API 密钥。移动端请查看 [Android](mobile/android/README.md)、[iOS](mobile/ios/README.md) 和 [HarmonyOS](mobile/harmony/README.md) 的构建与签名说明。
-
-端口冲突时可用 `PORT=4389 npm start`（macOS / Linux）。
-
-第一次打开会看到六个模拟成员的旅行助手示例。点击「回放」查看协作顺序，悬停或聚焦成员查看谁负责审计，点击成员阅读其提案和审计意见。移动端点击「动态」展开记录。演示使用离线脚本，不调用账号，不分析附件或执行技能。工具库中主动发起的 MCP 请求会实际访问指定服务。
 
 ## 附近通话
 
@@ -130,9 +120,23 @@ npm start
 - 便携版默认使用主目录下的 `.aihook-shell/`，源码启动默认使用项目下的 `.aihook/`，可通过环境变量 `AIHOOK_DATA` 指定。任务、消息、技能及审计记录为本机明文 JSON。附件原文件不单独保存，但文件名及模型引用的内容可能进入记录。用「历史」和「工具库」分别删除记录和技能。
 - 真实任务会将输入、选定技能与协作材料发送至所选连接。请勿在任务中粘贴密钥。不同团队可使用不同数据目录。
 
-## 源码与测试
+## 从源码启动
 
-从源码开始执行 `npm ci`，然后用 `npm run dev` 启动开发模式。修改前端后用 `npm run build` 重新生成 dist，重启 `npm start` 即可使用。生产模式启动不需 Vite。
+安装 Node.js 22.14 或更高版本后，在终端运行以下命令。
+
+```sh
+git clone https://github.com/winson-AI/AIHook-Shell.git
+cd AIHook-Shell
+npm ci
+npm run build
+npm start
+```
+
+打开[本机工作台](http://127.0.0.1:4387/)。端口冲突时可用 `PORT=4389 npm start`（macOS / Linux）。移动端请查看 [Android](mobile/android/README.md)、[iOS](mobile/ios/README.md) 和 [HarmonyOS](mobile/harmony/README.md) 的构建与签名说明。
+
+### 开发与测试
+
+用 `npm run dev` 启动开发模式。修改前端后用 `npm run build` 重新生成 dist，重启 `npm start` 即可使用。生产模式启动不需 Vite。
 
 - `npm test` 运行服务端单元和集成测试。测试使用临时目录、回环服务和 CLI 替身。
 - `npm run build && npm run test:ui` 使用已安装的 Chrome 运行 Playwright 浏览器测试，默认测试端口为 4388。测试使用临时数据目录，不会使用真实模型账号或设备。
