@@ -1,10 +1,42 @@
 import { useState } from 'react'
 import { locale, tr } from './i18n'
-import type { AuditMode, Discussion, RecordHead, Task, Usage } from './model'
+import {
+  stageNames,
+  type AuditMode,
+  type Discussion,
+  type RecordHead,
+  type Task,
+  type Usage,
+  type RequestUsage,
+  type Stage,
+} from './model'
 import { Tick } from './ui'
 import './budget.css'
 
 const format = (value: number) => value.toLocaleString(locale())
+const compactLabel = () => tr('精简 CLI 上下文', 'Compact CLI context')
+
+export function CompactCli({ enabled, change }: { enabled: boolean; change: (on: boolean) => void }) {
+  return (
+    <button
+      className={'choice ' + (enabled ? 'on' : '')}
+      aria-label={compactLabel()}
+      aria-pressed={enabled}
+      onClick={() => change(!enabled)}
+    >
+      <div>
+        <b>{compactLabel()}</b>
+        <p>
+          {tr(
+            '精简 Codex 和 Gemini CLI 的内置说明并复用上下文，审计保持独立。CLI 可能在本机保留原生会话，可关闭此选项。实际用量以 CLI 回报为准。',
+            'Shorten built-in instructions and reuse context for Codex and Gemini CLI. Reviews stay isolated. The CLI may keep native sessions locally. You can turn this option off. Actual usage depends on CLI reports.',
+          )}
+        </p>
+      </div>
+      <Tick on={enabled} />
+    </button>
+  )
+}
 const modeLabel = (mode: AuditMode) =>
   mode === 'adaptive' ? tr('按需审计', 'Adaptive review') : tr('完整审计', 'Full review')
 const estimateNote = () =>
@@ -183,7 +215,42 @@ export function usageSummary({ usage, tokenBudget, callBudget }: RecordHead) {
   return calls + tr(' 次调用 · ', ' calls · ') + (usage.estimatedCalls ? '≈' : '') + tokens + ' tokens'
 }
 
-function breakdown({ usage, auditMode, incremental, recheckOf }: Task) {
+function tokens({
+  inputTokens,
+  cachedTokens,
+  outputTokens,
+}: Pick<Usage, 'inputTokens' | 'cachedTokens' | 'outputTokens'>) {
+  return tr(
+    `输入 ${format(inputTokens)}（含缓存 ${format(cachedTokens)}）· 输出 ${format(outputTokens)}`,
+    `Input ${format(inputTokens)} (cached ${format(cachedTokens)}) · Output ${format(outputTokens)}`,
+  )
+}
+
+function requestLine(request: RequestUsage) {
+  const stages = stageNames()
+  const stage = Object.hasOwn(stages, request.stage) ? stages[request.stage as Stage] : request.stage
+  return [
+    request.name,
+    stage,
+    request.failed ? tr('失败', 'Failed') : request.reused ? tr('复用成功', 'Reused') : '',
+    request.estimated && tr('估算', 'Estimated'),
+    tokens(request),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+function reuseSummary(requests?: RequestUsage[]) {
+  if (!requests?.length) return ''
+  const count = requests.filter((r) => r.reused && !r.failed).length
+  const bytes = format(requests.reduce((n, r) => n + (r.failed ? 0 : r.savedBytes), 0))
+  return tr(
+    `成功复用 ${count} 次 · 少传输 ${bytes} 字节`,
+    `Context reused ${count} ${count === 1 ? 'time' : 'times'} · ${bytes} fewer bytes sent`,
+  )
+}
+
+function breakdown({ usage, auditMode, incremental, recheckOf, compactCli, requests }: Task) {
   if (!usage) return []
   const style = recheckOf ? tr('仅复核', 'Review only') : auditMode && modeLabel(auditMode)
   const handoff =
@@ -193,13 +260,9 @@ function breakdown({ usage, auditMode, incremental, recheckOf }: Task) {
         ? tr('增量交接', 'Incremental handoff')
         : tr('完整交接', 'Full handoff')
   return [
-    [style, handoff].filter(Boolean).join(' · '),
-    tr('输入 ', 'Input ') +
-      format(usage.inputTokens) +
-      tr('（含缓存 ', ' (cached ') +
-      format(usage.cachedTokens) +
-      tr('）· 输出 ', ') · Output ') +
-      format(usage.outputTokens),
+    [style, handoff, compactCli && compactLabel()].filter(Boolean).join(' · '),
+    tokens(usage),
+    reuseSummary(requests),
     usage.estimatedCalls
       ? tr(
           `${usage.estimatedCalls} 次调用使用估算值`,
@@ -219,6 +282,12 @@ export function usageReport(task: Task) {
     stopReason(task.usage.stop),
     ...breakdown(task),
     estimateNote(),
+    ...(task.requests?.length
+      ? [
+          '### ' + tr('逐次用量', 'Usage by call'),
+          task.requests.map((request) => '- ' + requestLine(request)).join('\n'),
+        ]
+      : []),
   ].filter(Boolean)
 }
 
@@ -233,6 +302,20 @@ export function TaskUsage({ task }: { task: Task }) {
       {breakdown(task).map((line) => (
         <p key={line}>{line}</p>
       ))}
+      {!!task.requests?.length && (
+        <details className="request-usage">
+          <summary>
+            {tr('逐次用量', 'Usage by call')} · {task.requests.length}
+          </summary>
+          <ol>
+            {task.requests.map((request, i) => (
+              <li key={i} className={request.failed ? 'warn' : ''}>
+                {requestLine(request)}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
       <p>{estimateNote()}</p>
     </details>
   )

@@ -1,6 +1,6 @@
 # 附近通话
 
-[English](nearby.en.md) · [项目首页](../README.md) · [v0.7.0 发布页](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.7.0)
+[English](nearby.en.md) · [项目首页](../README.md) · [v0.8.0 发布页](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.8.0)
 
 ![桌面开启附近发现](nearby.png)
 
@@ -8,9 +8,9 @@
 
 ## 安装与第一次通话
 
-桌面工作台 v0.7.0 沿用 v0.5.0 的移动端文件。已安装该版客户端的用户无需重装。
+桌面工作台 v0.8.0 沿用 v0.5.0 的移动端文件。已安装该版客户端的用户无需重装。
 
-1. **在手机上安装客户端。** Android 8.0 及以上可[下载 APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.7.0/AIHook-Nearby-0.5.0-Android.apk)，按 [Android 安装指南](../mobile/android/README.md)安装。iOS / iPadOS 17 及以上需用 Xcode 打开 [AIHook.xcodeproj](../mobile/ios/AIHook.xcodeproj)，在 Signing & Capabilities 选择自己的开发团队，选中设备后运行。鸿蒙 6.0.1 及以上需按[原生客户端安装指南](../mobile/harmony/README.md)在 DevEco Studio 中为目标设备签名安装。请仅安装来自可信来源的包。
+1. **在手机上安装客户端。** Android 8.0 及以上可[下载 APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/AIHook-Nearby-0.5.0-Android.apk)，按 [Android 安装指南](../mobile/android/README.md)安装。iOS / iPadOS 17 及以上需用 Xcode 打开 [AIHook.xcodeproj](../mobile/ios/AIHook.xcodeproj)，在 Signing & Capabilities 选择自己的开发团队，选中设备后运行。鸿蒙 6.0.1 及以上需按[原生客户端安装指南](../mobile/harmony/README.md)在 DevEco Studio 中为目标设备签名安装。请仅安装来自可信来源的包。
 2. **在电脑上开启房间。** 按[桌面端安装说明](../README.md)启动工作台。点击右上角电话图标，设置设备名。想与本机模型问答时，先从「智能体」扫描并添加 Ollama 模型，再在这里选择它。点击「开启附近发现」，在系统询问时允许本地网络访问。
 3. **发现与配对。** 手机与电脑连接同一可信 Wi-Fi，在手机端开始搜索。选择与电脑上同名的 AIHook 房间，核对证书指纹末 8 位，输入桌面的 6 位配对码。发现阶段不会列出成员，配对完成才显示可呼叫对象。每个浏览器标签页是独立成员。
 4. **邀请同伴。** 可以复制邀请链接，iOS 还支持应用内扫码。分享时从系统菜单选用可用的 [AirDrop](https://support.apple.com/en-us/119857) 或 [Quick Share](https://support.google.com/android/answer/9286773)。接收端若没有自动唤起应用，请复制完整的 `aihook://join?…` 并在客户端粘贴。邀请包含配对码和证书指纹，收到链接的同网设备可以加入和转发，请保护剪贴板和截图。系统分享不会提供通讯录或 AirDrop 附近人员名单。

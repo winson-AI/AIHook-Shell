@@ -47,7 +47,34 @@ Live desktop tasks default to **Adaptive review**. Members propose independently
 
 Clients calling `/api/tasks` may set `auditMode` to `"adaptive"` or `"full"`, `incremental` to a boolean, and integer limits `callBudget` (1–100) and `tokenBudget` (1–10,000,000). Omitting the mode preserves full review for older clients. Omitted limits are unset. Offline demos use no model calls.
 
-### Same-task comparison
+### Compact CLI context and rate-limit recovery
+
+The desktop confirmation screen defaults to **Compact CLI context** for Codex and Gemini CLI. It uses short instructions for text collaboration and keeps tool restrictions. Turn it off for the legacy invocation. API clients opt in with `compactCli: true` when creating a task.
+
+- **Session scope.** Each author and each review assignment has a separate session within one task. Only explicit IDs returned by the CLI are used. AIHook never picks the last personal chat or reuses an author's private session for review. The CLI may retain native history locally. AIHook cleans up temporary directories and excludes native IDs from task records and audit exports.
+- **Incremental transfer.** Unchanged goals, roles, references, contributions and issues can be reused. New candidates, required check IDs and quotation choices are sent in full. Continuation requires a matching role and a smaller delta. The provider may still process earlier turns. Fewer bytes sent do not translate directly into lower bills.
+- **Temporary limits.** Other members in the batch can finish. Use **Resume task** to check the affected connections and cumulative usage. After the provider's waiting period, select **Confirm retry**. Only rate-limited assignments are retried. Remaining stages then proceed under the original budgets. An exhausted balance or token quota ends the run without this option.
+- **Lifetime.** The current service holds up to four checkpoints in memory for 30 minutes per pause. Restarting the service, deleting a task or removing a related connection clears its checkpoint. Longer waits do not offer recovery. When `task.resume` exists, wait until `retryAt` if present (Unix milliseconds), then POST only `{"id":"task-id"}` to `/api/resume`. The roster, prompt and budgets cannot be changed.
+- **Accounting.** Expand **Usage by call** or export the audit log. For Codex continuation, AIHook subtracts the previous thread totals from cumulative counters. Input includes cached tokens. Missing or invalid counters are labelled as estimates.
+
+### v0.8.0 measured usage
+
+The same handoff design task used the same parent material, two issues, roles, cross-review assignments, two-round limit and budgets. Both runs received five successful responses and both final approvals. The baseline uses saved live v0.7.0 readings to avoid spending twice. Both runs requested `gemini-3.1-flash-lite` and Gemini CLI recorded `gemini-3.5-flash-lite` in both local session logs.
+
+| Successful call | v0.7.0 | v0.8.0 |
+| --- | ---: | ---: |
+| Codex proposal | 13,925 | 9,414 |
+| Gemini CLI proposal | 12,793 | 4,024 |
+| Codex synthesis | 14,900 | 10,413 |
+| Gemini CLI review | 13,672 | 4,973 |
+| Codex review | 15,213 | 10,437 |
+| **Total** | **70,503** | **39,261** |
+
+Input dropped from 69,115 to 34,657. Output including reported thinking tokens rose from 1,388 to 4,604. Total usage fell by 31,242 tokens (44.3%). Cached inputs were 19,584 and 12,078 respectively. Codex synthesis resumed the author session and saved 6,528 bytes of repeated input. Both final reviewers had independent sessions.
+
+Three baseline rate limits and one local startup error in the new run lacked provider counters and are excluded. After correcting the incompatible resume arguments, the test harness continued with the two saved proposals. The workspace still reserved an estimated 2,977 input tokens for the failed launch. Temporary limits were tested with local fixtures. Differences in context, caching and output length affect this single result. It does not establish a billing reduction.
+
+### v0.7.0 review modes
 
 The task called for a revised cross-CLI handoff rule and two acceptance cases. Both runs used the same prompt, parent record, two open issues, roles, cross-review assignments and two-round limit. The baseline comes from a saved live run. The previous 54 successful responses covered four collaborations and two review-only runs. This table compares just the matching task.
 

@@ -1,3 +1,4 @@
+import { RateLimit } from './rate.mjs'
 // Estimate visible text only. Hidden CLI prompts, media, internal retries and
 // reasoning can make provider usage exceed the reservation.
 export const estimate = (text) => Math.ceil(Buffer.byteLength(text, 'utf8') / 3)
@@ -27,24 +28,75 @@ export function metered(invoke, usage, limits) {
   function flush() {
     const batch = queue
     queue = []
+    send(batch)
+  }
+  function stopReason(batch) {
     const needed = batch.reduce(
       (sum, { input, request }) =>
         sum + input + (overhead.get(request.id) ?? 0) + (request.stage === 'synthesis' ? 1024 : 512),
       0,
     )
     const { tokenBudget, callBudget } = limits
-    if (usage.calls + batch.length > callBudget) usage.stop = 'calls'
-    else if (usage.inputTokens + usage.outputTokens + needed > tokenBudget) usage.stop = 'tokens'
-    for (const item of batch) {
-      if (usage.stop) item.reject(new BudgetStop(usage.stop))
-      else item.resolve(dispatch(item))
+    if (usage.calls + batch.length > callBudget) return 'calls'
+    if (usage.inputTokens + usage.outputTokens + needed > tokenBudget) return 'tokens'
+  }
+  function send(batch) {
+    const reason = stopReason(batch)
+    if (reason) {
+      usage.stop = reason
+      for (const item of batch) item.reject(new BudgetStop(usage.stop))
+      return
     }
+    // Keep each pending continuation intact. Successful siblings complete
+    // normally, even if a rate limit arrives before their replies.
+    const retry = []
+    let fatal = false
+    const attempts = batch.map(async (item) => {
+      try {
+        item.resolve(await dispatch(item))
+      } catch (error) {
+        if (limits.pause && error instanceof RateLimit) retry.push({ ...item, error })
+        else {
+          fatal = true
+          item.reject(error)
+        }
+      }
+    })
+    Promise.all(attempts).then(async () => {
+      if (!retry.length) return
+      try {
+        if (fatal) throw retry[0].error
+        const signal = retry[0].request.signal
+        signal.throwIfAborted()
+        if (!stopReason(retry)) {
+          await limits.pause(
+            retry.map(({ request, error }) => ({ id: request.id, retryAt: error.retryAt })),
+            signal,
+          )
+        }
+        signal.throwIfAborted()
+        send(retry)
+      } catch (error) {
+        for (const item of retry) item.reject(error)
+      }
+    })
   }
   async function dispatch({ request, input }) {
     request.signal.throwIfAborted()
     usage.calls++
     usage.inputTokens += input
     usage.estimatedCalls++
+    const row = {
+      id: request.id,
+      stage: request.stage,
+      inputTokens: input,
+      outputTokens: 0,
+      cachedTokens: 0,
+      estimated: true,
+      reused: false,
+      savedBytes: 0,
+      failed: true,
+    }
     let reported = false
     function onUsage({ inputTokens, outputTokens, cachedTokens = 0 } = {}) {
       if (
@@ -55,20 +107,37 @@ export function metered(invoke, usage, limits) {
       )
         return
       reported = true
+      Object.assign(row, { inputTokens, outputTokens, cachedTokens, estimated: false })
       usage.inputTokens += inputTokens - input
       usage.outputTokens += outputTokens
       usage.cachedTokens += cachedTokens
       usage.estimatedCalls--
       overhead.set(request.id, Math.max(overhead.get(request.id) ?? 0, inputTokens - input))
     }
-    const text = await invoke({ ...request, onUsage })
-    if (!reported && typeof text === 'string') usage.outputTokens += estimate(text)
-    return text
+    try {
+      const text = await invoke({
+        ...request,
+        onUsage,
+        onTransfer: ({ reused, savedBytes }) => {
+          row.reused = reused
+          row.savedBytes = savedBytes
+        },
+      })
+      if (!reported && typeof text === 'string') {
+        row.outputTokens = estimate(text)
+        usage.outputTokens += row.outputTokens
+      }
+      row.failed = false
+      return text
+    } finally {
+      limits.record?.(row)
+    }
   }
   return (request) =>
     new Promise((resolve, reject) => {
       const input = estimate(request.system + '\n' + request.prompt)
-      if (!limits.callBudget && !limits.tokenBudget) return resolve(dispatch({ request, input }))
+      if (!limits.callBudget && !limits.tokenBudget && !limits.pause)
+        return resolve(dispatch({ request, input }))
       if (!queue.length) queueMicrotask(flush)
       queue.push({ request, input, resolve, reject })
     })

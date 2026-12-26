@@ -1,3 +1,4 @@
+import { RateLimit } from './rate.mjs'
 import { randomUUID } from 'node:crypto'
 import {
   mkdirSync,
@@ -21,6 +22,7 @@ const demo = ['Claude Code', 'Codex', 'Gemini', 'DeepSeek', 'OpenClaw', 'Hermes'
   id: 'demo-' + i,
   name,
 }))
+const checkpointTTL = 30 * 60 * 1000
 const stages = {
   brief: '开始协作',
   brainstorm: '独立提案',
@@ -141,6 +143,38 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
   let running,
     storageError = ''
   let openingRoom = false
+  // Pending requests may contain files or account-bound context. Keep live
+  // continuations in this process only. Never deserialize them from history.
+  const checkpoints = new Map()
+  async function discard(id) {
+    const paused = checkpoints.get(id)
+    if (!paused) return
+    checkpoints.delete(id)
+    clearTimeout(paused.timer)
+    paused.job.controller.abort()
+    await paused.job.promise
+  }
+  function resume(id) {
+    check(!running && !discovery.busy(), '请先等待当前任务完成或停止')
+    const paused = checkpoints.get(id)
+    check(paused, '断点已失效，请重新发起任务')
+    const { task, job, info } = paused
+    check(!info.retryAt || Date.now() >= info.retryAt, '请等待限流解除后再继续')
+    check(
+      paused.connections.every((id) => endpoints.some((e) => e.id === id)),
+      '断点已失效，请重新发起任务',
+    )
+    checkpoints.delete(id)
+    clearTimeout(paused.timer)
+    task.status = 'running'
+    delete task.error
+    latest = task
+    running = job
+    Object.assign(lookup(history, id), head(task))
+    persist(task)
+    paused.ready.resolve()
+    return { id }
+  }
   function localAgent(id) {
     const endpoint = lookup(endpoints, id)
     check(endpoint.kind === 'ollama', '附近通话仅可共享已添加的本机 Ollama 模型。')
@@ -214,7 +248,8 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
   })
   function launch(data) {
     check(!running, '请先等待当前任务完成或停止')
-    const { mode, participants: input, skillIds = [] } = data
+    const { mode, participants: input, skillIds = [], compactCli = false } = data
+    check(typeof compactCli === 'boolean')
     const previous = data.parentId ? loadTask(data.parentId) : null
     if (previous) check(previous.mode === mode && previous.result, '无法使用这条历史记录')
     const recheck = data.recheck === true ? eligibleDraft(previous) : undefined
@@ -289,7 +324,15 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       title,
       mode,
       discussion,
-      ...(mode === 'live' && { auditMode, incremental, tokenBudget, callBudget, usage: emptyUsage() }),
+      ...(mode === 'live' && {
+        auditMode,
+        incremental,
+        tokenBudget,
+        callBudget,
+        compactCli,
+        usage: emptyUsage(),
+        requests: [],
+      }),
       handoff,
       pending: handoff,
       language,
@@ -321,7 +364,37 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       )
       .join('')
     const reference = !recheck ? taskReference(previous, incremental) : undefined
+    const connections = [...new Set(participants.flatMap((m) => [m.id, m.auditorId]))]
     const promise = runTask({
+      pause:
+        mode === 'live'
+          ? async (failed, signal) => {
+              signal.throwIfAborted()
+              const names = failed.map((f) => lookup(pool, f.id).name)
+              const retryAt = Math.max(...failed.map((f) => f.retryAt || 0)) || undefined
+              if (checkpoints.size >= 4 || retryAt > Date.now() + checkpointTTL) throw new RateLimit()
+              const ready = Promise.withResolvers()
+              const info = { failed: names, saved: task.requests.filter((r) => !r.failed).length, retryAt }
+              const timer = setTimeout(() => void discard(id), checkpointTTL)
+              timer.unref()
+              checkpoints.set(id, { task, job: running, info, connections, timer, ready })
+              running = undefined
+              task.status = 'failed'
+              task.error = names.join(', ') + ' 请求过于频繁，请稍后再试'
+              Object.assign(lookup(history, id), head(task))
+              persist(task)
+              const abort = () => ready.reject(signal.reason)
+              signal.addEventListener('abort', abort, { once: true })
+              try {
+                await ready.promise
+              } finally {
+                signal.removeEventListener('abort', abort)
+              }
+            }
+          : undefined,
+      record({ id, ...row }) {
+        task.requests.push({ name: lookup(pool, id).name, ...row })
+      },
       auditMode,
       tokenBudget,
       callBudget,
@@ -343,7 +416,20 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         task.events.push({ ...event, time: Date.now() })
         if (event.kind === 'review') task.pending = pendingReviews(task)
       },
-      async invoke({ id, system, prompt, signal, stage, conversation, excerptCount, checkIds, onUsage }) {
+      async invoke({
+        id,
+        system,
+        prompt,
+        signal,
+        stage,
+        conversation,
+        excerptCount,
+        checkIds,
+        onUsage,
+        onTransfer,
+        reusable,
+        systemPrefix,
+      }) {
         const endpoint = lookup(pool, id)
         try {
           const call =
@@ -355,6 +441,10 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
           return await call(endpoint, {
             system,
             onUsage,
+            onTransfer,
+            compactCli,
+            reusable,
+            systemPrefix,
             prompt,
             attachments,
             signal,
@@ -366,19 +456,21 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
           })
         } catch (error) {
           if (error.message === quotaMessage) void nearby.stop()
+          if (error instanceof RateLimit) throw error
           throw Error(endpoint.name + ' · ' + error.message)
         }
       },
     })
       .then((result) => Object.assign(task, result))
       .catch((error) => {
+        if (task.status === 'failed' && controller.signal.aborted) return
         task.status = controller.signal.aborted ? 'cancelled' : 'failed'
         if (task.status === 'failed') task.error = error.message.slice(0, 500)
       })
       .finally(() => {
         Object.assign(lookup(history, id), head(task))
         persist(task)
-        running = undefined
+        if (running?.id === id) running = undefined
       })
     running = { id, controller, promise }
     return { id }
@@ -400,6 +492,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       task && {
         ...task,
         pending: task.pending ?? pendingReviews(task),
+        resume: checkpoints.get(task.id)?.info,
         ...(eligibleDraft(task) && { canRecheck: true }),
       }
     )
@@ -428,6 +521,9 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       case '/api/tasks':
         check(!discovery.busy(), '等待本机扫描或报到结束后再启动任务。')
         return launch(data)
+      case '/api/resume':
+        check(Object.keys(data).length === 1 && typeof data.id === 'string')
+        return resume(data.id)
       case '/api/stop':
         check(running && running.id === data.id, '任务已经结束')
         running.controller.abort()
@@ -435,6 +531,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         return { ok: true }
       case '/api/delete': {
         check(running?.id !== data.id, '请先停止任务')
+        await discard(data.id)
         const item = lookup(history, data.id)
         unlinkSync(taskPath(item.id))
         history.splice(history.indexOf(item), 1)
@@ -467,6 +564,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         check(!running, '请在任务结束后移除连接')
         check(!openingRoom, '正在开启附近通话，请稍后再移除连接。')
         check(nearby.state().agent?.id !== data.id, '请先关闭附近通话再移除这个智能体。')
+        for (const [id, paused] of checkpoints) if (paused.connections.includes(data.id)) await discard(id)
         endpoints.splice(endpoints.indexOf(lookup(endpoints, data.id)), 1)
         return { ok: true }
       case '/api/skills': {
@@ -575,6 +673,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
     async close() {
       running?.controller.abort()
       await running?.promise
+      await Promise.all([...checkpoints.keys()].map(discard))
       await Promise.all([devices.stop(), nearby.stop()])
     },
   }

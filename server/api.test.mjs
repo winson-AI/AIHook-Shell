@@ -480,3 +480,146 @@ test('API validates task budgets and persists real stop counters without accepti
   assert.equal(state.history[0].tokenBudget, 1)
   assert.equal(state.task.auditMode, 'adaptive')
 })
+
+async function throttled(t, fail) {
+  const calls = []
+  const mock = await listen(async (req, res) => {
+    let raw = ''
+    req.setEncoding('utf8')
+    for await (const chunk of req) raw += chunk
+    const { model, messages } = JSON.parse(raw)
+    const text = messages.at(-1).content
+    const { stage, candidate } = JSON.parse(text)
+    calls.push({ model, stage, text })
+    const limit = fail({ model, stage, calls })
+    if (limit) {
+      res.writeHead(429, {
+        'Content-Type': 'application/json',
+        ...(typeof limit === 'string' && { 'Retry-After': limit }),
+      })
+      return res.end(
+        JSON.stringify({ error: { code: 'rate_limit_exceeded', message: 'private diagnostic' } }),
+      )
+    }
+    await delay(35)
+    const content =
+      stage === 'audit'
+        ? JSON.stringify({
+            verdict: 'pass',
+            evidence: candidate.slice(0, 8),
+            feedback: 'All acceptance criteria are explicitly addressed.',
+          })
+        : 'Independent contribution ' + model + ' ' + stage
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(
+      JSON.stringify({
+        choices: [{ message: { content } }],
+        usage: { prompt_tokens: 100, completion_tokens: 15 },
+      }),
+    )
+  })
+  t.after(mock.close)
+  const f = await fixture(t)
+  const models = []
+  for (const model of ['alpha', 'beta'])
+    models.push(await f.request('endpoints', { kind: 'openai', model, name: model, url: mock.origin }))
+  const participants = models.map(({ id }, i) => ({ id, auditorId: models[1 - i].id }))
+  const start = (opts = {}) =>
+    f.request('tasks', {
+      mode: 'live',
+      prompt: 'Check the design.',
+      participants,
+      auditMode: 'adaptive',
+      callBudget: 8,
+      tokenBudget: 60000,
+      ...opts,
+    })
+  return { ...f, start, models, calls }
+}
+
+test('rate limits retain slower siblings, prevent replay or edits and only charge failed assignments on resume', async (t) => {
+  const { request, finished, start, calls, directory } = await throttled(
+    t,
+    ({ model, stage, calls }) =>
+      model === 'beta' &&
+      stage !== 'synthesis' &&
+      calls.filter((c) => c.model === model && c.stage === stage).length === 1,
+  )
+  const { id } = await start()
+  const first = await finished(id)
+  assert.deepEqual(first.resume, { failed: ['beta'], saved: 1 })
+  assert.equal(first.usage.calls, 2)
+  assert.equal(first.events.filter((e) => e.messageId).length, 1)
+  assert(!JSON.parse(await readFile(join(directory, id + '.json'), 'utf8')).resume)
+  assert(!JSON.stringify(first).includes('private diagnostic'))
+  await request('resume', { id, prompt: 'change' }, { denied: true })
+  assert.deepEqual(await request('resume', { id }), { id })
+  await request('resume', { id }, { denied: true })
+  const second = await finished(id)
+  assert.deepEqual(second.resume, { failed: ['beta'], saved: 4 })
+  assert.equal(second.usage.calls, 6)
+  assert.equal(second.events.filter((e) => e.final).length, 1)
+  await request('resume', { id })
+  const last = await finished(id)
+  assert.equal(last.status, 'completed')
+  assert.equal(last.events.filter((e) => e.final).length, 2)
+  assert.equal(last.usage.calls, 7)
+  assert.equal(last.usage.estimatedCalls, 2)
+  assert.equal(last.requests.filter((r) => r.failed).length, 2)
+  assert.equal(
+    last.requests.reduce((n, r) => n + r.inputTokens, 0),
+    last.usage.inputTokens,
+  )
+  assert.equal(last.usage.outputTokens, 75)
+  assert.equal(calls.length, 7)
+  for (const stage of ['brainstorm', 'audit']) {
+    assert.equal(calls.filter((c) => c.stage === stage && c.model === 'alpha').length, 1)
+    const beta = calls.filter((c) => c.stage === stage && c.model === 'beta')
+    assert.equal(beta.length, 2)
+    assert.equal(beta[0].text, beta[1].text)
+  }
+  assert.equal((await request('state')).history.length, 1)
+  await request('resume', { id }, { denied: true })
+})
+
+test('resume respects Retry-After and is invalidated on restart or endpoint removal', async (t) => {
+  const { request, start, finished, restart, calls, models } = await throttled(
+    t,
+    ({ model }) => model === 'beta' && '60',
+  )
+  const { id } = await start()
+  const paused = await finished(id)
+  assert(paused.resume.retryAt > Date.now())
+  await request('resume', { id }, { denied: true })
+  await request('endpoints/remove', { id: models[0].id })
+  assert(!(await request('state')).task.resume)
+  await request('resume', { id }, { denied: true })
+  assert.equal(calls.length, 2)
+  await restart()
+  assert.equal((await request('state')).task.status, 'failed')
+  await request('resume', { id }, { denied: true })
+})
+
+test('all throttled members remain one admission batch and the original call cap is strict', async (t) => {
+  const { start, request, finished, calls } = await throttled(t, () => true)
+  const { id } = await start({ callBudget: 3 })
+  const last = await finished(id)
+  assert.equal(last.usage.stop, 'calls')
+  assert.equal(last.status, 'needs_review')
+  assert(!last.resume)
+  assert.equal(calls.length, 2)
+  await request('resume', { id }, { denied: true })
+})
+
+test('a live checkpoint cannot be revived from disk or after deletion', async (t) => {
+  const { start, request, finished, restart } = await throttled(t, ({ model }) => model === 'beta')
+  const a = await start()
+  assert((await finished(a.id)).resume)
+  await request('delete', a)
+  await request('resume', a, { denied: true })
+  const b = await start()
+  assert((await finished(b.id)).resume)
+  await restart()
+  assert(!(await request('state')).task.resume)
+  await request('resume', b, { denied: true })
+})

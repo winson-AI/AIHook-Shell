@@ -1,6 +1,6 @@
 # AIHook Shell · A general-purpose workbench for AI agents
 
-[简体中文](README.md) · **[Download v0.7.0 on GitHub Releases](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.7.0)** · [Installation](#download-and-install) · [Choose a language](#choose-a-language)
+[简体中文](README.md) · **[Download v0.8.0 on GitHub Releases](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.8.0)** · [Installation](#download-and-install) · [Choose a language](#choose-a-language)
 
 Give **two to six agents** the same task. Combine local models with agents from different providers and accounts. Each agent gets its own reviewer. Compare proposals, follow revisions and export the final plan with its review history.
 
@@ -18,18 +18,18 @@ The 1080p download includes a selectable English subtitle track.
 
 Run the workbench on your computer to manage the team. Use AIHook Nearby on your phone to join voice calls or chat with a local model shared by the host. Both desktop and mobile support English and Simplified Chinese.
 
-**Upgrading to v0.7.0?** This release updates the desktop workbench. All five mobile downloads keep their original v0.5.0 filenames and contents. If you already have that mobile release, you can keep using it.
+**Upgrading to v0.8.0?** This release updates the desktop workbench. All five mobile downloads keep their original v0.5.0 filenames and contents. If you already have that mobile release, you can keep using it.
 
-| Platform | Download v0.7.0 | Get started |
+| Platform | Download v0.8.0 | Get started |
 | --- | --- | --- |
-| macOS | [Apple silicon](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.7.0/AIHook-Shell-0.7.0-macOS-arm64.zip) · [Intel](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.7.0/AIHook-Shell-0.7.0-macOS-x64.zip) | Extract the ZIP and double-click `AIHook.command`. |
-| Windows | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.7.0/AIHook-Shell-0.7.0-Windows-x64.zip) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.7.0/AIHook-Shell-0.7.0-Windows-arm64.zip) | Select **Extract All**, then double-click `AIHook.cmd` in the extracted folder. |
-| Linux with glibc | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.7.0/AIHook-Shell-0.7.0-Linux-x64.tar.gz) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.7.0/AIHook-Shell-0.7.0-Linux-arm64.tar.gz) | Extract the archive and run `./AIHook.sh` from the extracted folder. |
-| Android 8.0+ | [Signed universal APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.7.0/AIHook-Nearby-0.5.0-Android.apk) | Open the APK on your phone to install AIHook Nearby. If an older debug build conflicts, save any data you need before uninstalling it. [Install and upgrade](mobile/android/README.en.md) |
-| HarmonyOS 6.0.1+ | [DevEco project ZIP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.7.0/AIHook-Nearby-0.5.0-HarmonyOS-Project.zip) · [Unsigned HAP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.7.0/AIHook-Nearby-0.5.0-HarmonyOS-unsigned.hap) | **Requires signing before installation.** Open the project in DevEco Studio, configure signing for your device and run it. The HAP is for developers with a signing setup. [Signing guide](mobile/harmony/README.en.md) |
-| iOS / iPadOS 17+ | [Xcode project](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.7.0/AIHook-Nearby-0.5.0-iOS-Project.zip) · [Simulator app](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.7.0/AIHook-Nearby-0.5.0-iOS-Simulator.zip) | Sign with Xcode for a physical device. The simulator app runs only in iOS Simulator on a Mac. [iOS guide](mobile/ios/README.en.md) |
+| macOS | [Apple silicon](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/AIHook-Shell-0.8.0-macOS-arm64.zip) · [Intel](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/AIHook-Shell-0.8.0-macOS-x64.zip) | Extract the ZIP and double-click `AIHook.command`. |
+| Windows | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/AIHook-Shell-0.8.0-Windows-x64.zip) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/AIHook-Shell-0.8.0-Windows-arm64.zip) | Select **Extract All**, then double-click `AIHook.cmd` in the extracted folder. |
+| Linux with glibc | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/AIHook-Shell-0.8.0-Linux-x64.tar.gz) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/AIHook-Shell-0.8.0-Linux-arm64.tar.gz) | Extract the archive and run `./AIHook.sh` from the extracted folder. |
+| Android 8.0+ | [Signed universal APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/AIHook-Nearby-0.5.0-Android.apk) | Open the APK on your phone to install AIHook Nearby. If an older debug build conflicts, save any data you need before uninstalling it. [Install and upgrade](mobile/android/README.en.md) |
+| HarmonyOS 6.0.1+ | [DevEco project ZIP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/AIHook-Nearby-0.5.0-HarmonyOS-Project.zip) · [Unsigned HAP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/AIHook-Nearby-0.5.0-HarmonyOS-unsigned.hap) | **Requires signing before installation.** Open the project in DevEco Studio, configure signing for your device and run it. The HAP is for developers with a signing setup. [Signing guide](mobile/harmony/README.en.md) |
+| iOS / iPadOS 17+ | [Xcode project](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/AIHook-Nearby-0.5.0-iOS-Project.zip) · [Simulator app](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/AIHook-Nearby-0.5.0-iOS-Simulator.zip) | Sign with Xcode for a physical device. The simulator app runs only in iOS Simulator on a Mac. [iOS guide](mobile/ios/README.en.md) |
 
-[SHA-256 checksums](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.7.0/SHA256SUMS.txt) · [All releases and notes](https://github.com/winson-AI/AIHook-Shell/releases)
+[SHA-256 checksums](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/SHA256SUMS.txt) · [All releases and notes](https://github.com/winson-AI/AIHook-Shell/releases)
 
 The launchers have no Apple notarization or Windows code signature. Compare the download with the published checksum using `shasum -a 256 FILE` on macOS, `Get-FileHash FILE` in PowerShell or `sha256sum FILE` on Linux. If your system blocks the launcher, see [Apple’s guidance](https://support.apple.com/en-us/102445) or [build from source](#build-from-source-and-test).
 
@@ -83,7 +83,11 @@ Open **智能体 → 扫描本机智能体** (Agents → Scan local agents), the
 
 ## Run a task and review the result
 
-**Adaptive review is the default in v0.7.0.** Members propose solutions independently and the first member merges them. Each reviewer checks a peer’s proposal and the merged draft in a single final review. Everyone must approve the same draft. If a reviewer requests changes, only the merged draft is revised and sent back to all reviewers. An unchanged draft stops the loop and keeps unresolved issues open.
+The same task used **39,261 tokens across five successful calls**, down 44.3% from 70,503. [Per-call usage and recovery](docs/connectors.en.md#compact-cli-context-and-rate-limit-recovery)
+
+**New in v0.8.0 · Compact CLI context and session reuse.** Supported CLIs can receive follow-up instructions in the same task session, reducing repeated context. After a temporary rate limit clears, resume from an available checkpoint to keep completed work. An exhausted balance or token quota still stops the task.
+
+**Adaptive review is the default.** Members propose solutions independently and the first member merges them. Each reviewer checks a peer’s proposal and the merged draft in a single final review. Everyone must approve the same draft. If a reviewer requests changes, only the merged draft is revised and sent back to all reviewers. An unchanged draft stops the loop and keeps unresolved issues open.
 
 For round-by-round debate, choose full review and select open or focused discussion under **Team → Discussion**. Expand **First-round assignments** to see who will respond to each proposal.
 
@@ -143,7 +147,7 @@ Open [the local workbench](http://127.0.0.1:4387/). On macOS or Linux, use `PORT
 
 - `npm test` runs server tests with temporary storage, loopback services and CLI fixtures.
 - `npm run build && npm run test:ui` runs Playwright in an installed Chrome browser on port 4388.
-- On macOS or Linux, `npm run build && python3 scripts/package-desktop.py` downloads six official Node.js runtimes, verifies the pinned hashes and writes portable archives to `.aihook/release-v0.7.0/assets/`.
+- On macOS or Linux, `npm run build && python3 scripts/package-desktop.py` downloads six official Node.js runtimes, verifies the pinned hashes and writes portable archives to `.aihook/release-v0.8.0/assets/`.
 - To make a local development archive with sources, build the Android debug APK first and run `npm run build && python3 scripts/package.py`. The HarmonyOS project uses an unsigned template. The archive excludes local HAPs, developer certificates and test recordings.
 
 Icons include [Lobe Icons](https://github.com/lobehub/lobe-icons) and [Lucide](https://lucide.dev/). See [third-party notices](THIRD_PARTY_NOTICES.txt).

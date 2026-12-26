@@ -1,3 +1,5 @@
+import { rateLimit } from './rate.mjs'
+import { codexTurn, sessionFor, transfer, remember, textRole } from './context.mjs'
 import { spawn } from 'node:child_process'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -105,15 +107,21 @@ function environment(name, probe) {
   return env
 }
 
-async function prepareGemini(cwd) {
+async function prepareGemini(cwd, compact) {
   // Only this newly created directory receives transient workspace settings.
   // Keep the existing account and any managed settings in place.
   const config = join(cwd, '.gemini')
-  await mkdir(config)
+  await mkdir(config, { recursive: true })
   const off = { enabled: false }
   await writeFile(
     join(config, 'settings.json'),
     JSON.stringify({
+      ...(compact && {
+        context: { includeDirectoryTree: false },
+        model: { maxSessionTurns: 1, skipNextSpeakerCheck: true },
+        general: { maxAttempts: 1, retryFetchErrors: false },
+        experimental: { autoMemory: false },
+      }),
       hooksConfig: off,
       tools: { core: [] },
       admin: { extensions: off, skills: off, mcp: off },
@@ -166,6 +174,7 @@ function usageFor(name, data) {
 // arrive. A partial stream is never an answer, even if an agent message arrived.
 function codexStream() {
   let answer,
+    sessionId,
     usage,
     complete = false
   const fail = () => {
@@ -182,6 +191,7 @@ function codexStream() {
         if (partial) return false
         fail()
       }
+      if (event?.type === 'thread.started') sessionId = event.thread_id
       const diagnostic = event?.error?.message ?? event?.error ?? event?.message
       if (quotaError(event) || (typeof diagnostic === 'string' && quotaDiagnostic(diagnostic)))
         throw new Error(quotaMessage)
@@ -194,8 +204,11 @@ function codexStream() {
           'turn.interrupted',
           'error',
         ].includes(event?.type)
-      )
+      ) {
+        const temporary = rateLimit(event, 'codex') ?? rateLimit(diagnostic, 'codex')
+        if (temporary) throw temporary
         fail()
+      }
       if (event?.type === 'item.completed' && event.item?.type === 'agent_message') {
         if (quotaNotice(event.item.text)) throw new Error(quotaMessage)
         answer = event.item.text
@@ -209,12 +222,12 @@ function codexStream() {
     },
     finish() {
       if (!complete) fail()
-      return { output: answer, usage }
+      return { output: answer, usage, sessionId }
     },
   }
 }
 
-function execute(name, options, input, signal, probe, metered) {
+function execute(name, options, input, signal, probe, metered, compact, session, resumeId) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(cancelled())
     const failure = new Error(name + ' 调用失败，请检查 CLI 版本、登录及权限')
@@ -228,6 +241,26 @@ function execute(name, options, input, signal, probe, metered) {
     }
     const streamAnswer = metered && name === 'codex' && !probe ? codexStream() : null
     if (streamAnswer) args.splice(1, 0, '--json')
+    if (compact && name === 'codex') {
+      if (session) args.splice(args.indexOf('--ephemeral'), 1)
+      args.splice(
+        -1,
+        0,
+        '--disable',
+        'plugins',
+        '--enable',
+        'skip_host_skill_discovery',
+        '-c',
+        'model_instructions_file=' + JSON.stringify(join(options.cwd, 'role.md')),
+      )
+      if (resumeId) {
+        // Fresh-only preferences are inherited by the thread. Codex rejects
+        // --no-subagents and --no-read-memories on an explicit resume.
+        args.splice(args.indexOf('--no-subagents'), 1)
+        args.splice(-1, 0, 'resume', resumeId)
+      } else args.splice(-1, 0, '--no-read-memories')
+    }
+    if (resumeId && name === 'gemini') args.unshift('--resume', resumeId)
     let child
     try {
       const { path } = locateCommand(name, options.env.PATH.split(delimiter))
@@ -241,8 +274,7 @@ function execute(name, options, input, signal, probe, metered) {
     let total = 0
     let error
     let authError = false
-    let rateLimited = false
-    const perMinute = /requests? per minute limit exceeded|requestsperminuteperprojectpermodel/i
+    let rateLimited
     function stop(reason) {
       if (error) return
       error = reason
@@ -282,8 +314,7 @@ function execute(name, options, input, signal, probe, metered) {
         // Never include potentially sensitive diagnostic output in task logs.
         if (stream === child.stdout) chunks.push(chunk)
         if (probe || error) return
-        if (name === 'gemini' && stream === child.stderr && perMinute.test(pending + chunk))
-          rateLimited = true
+        if (stream === child.stderr) rateLimited = rateLimit(pending + chunk, name) ?? rateLimited
         if (name === 'claude' && stream === child.stderr && needsLogin(pending + chunk)) authError = true
         // A CLI may wait or retry after a billing error. End its process group
         // on the first complete diagnostic, including fragmented UTF-8 lines.
@@ -326,8 +357,7 @@ function execute(name, options, input, signal, probe, metered) {
       }
       if (!error && !probe && code !== 0 && name === 'claude' && (authError || needsLogin(output)))
         return reject(new Error(claudeLogin))
-      if (!error && code !== 0 && name === 'gemini' && (rateLimited || perMinute.test(output)))
-        return reject(new Error(name + ' 请求过于频繁，请稍后再试'))
+      if (!error && code !== 0) return reject(rateLimit(output, name) ?? rateLimited ?? failure)
       if (error || code !== 0) return reject(error || failure)
       try {
         resolve(streamAnswer ? streamAnswer.finish() : { output })
@@ -339,15 +369,30 @@ function execute(name, options, input, signal, probe, metered) {
   })
 }
 
-async function run(name, input, signal, probe = false, onUsage) {
+async function run(name, input, signal, probe = false, onUsage, compact = false, session, resumeId, request) {
   if (process.platform === 'win32') throw new Error('本地 CLI 连接目前仅支持 macOS 和 Linux')
   if (signal?.aborted) throw cancelled()
-  const cwd = await mkdtemp(join(tmpdir(), 'aihook-cli-'))
+  const cwd = session?.cwd ?? (await mkdtemp(join(tmpdir(), 'aihook-cli-')))
   try {
     const env = environment(name, probe)
-    if (name === 'gemini' && !probe) await prepareGemini(cwd)
+    if (name === 'gemini' && !probe) await prepareGemini(cwd, compact)
+    if (compact) {
+      const file = join(cwd, 'role.md')
+      await writeFile(file, textRole, { mode: 0o600 })
+      if (name === 'gemini') env.GEMINI_SYSTEM_MD = file
+    }
     const metered = typeof onUsage === 'function'
-    const { output, usage } = await execute(name, { cwd, env }, input, signal, probe, metered)
+    let { output, usage, sessionId } = await execute(
+      name,
+      { cwd, env },
+      input,
+      signal,
+      probe,
+      metered,
+      compact,
+      session,
+      resumeId,
+    )
     if (probe) return /\d+\.\d+\.\d+/.test(output)
     let text = output
     let measured = usage
@@ -360,7 +405,9 @@ async function run(name, input, signal, probe = false, onUsage) {
       }
       text = name === 'gemini' ? parsed?.response : parsed?.result
       if (name === 'claude' && parsed?.is_error && needsLogin(text)) throw new Error(claudeLogin)
-      if (parsed?.error || parsed?.is_error) throw new Error(name + ' 未成功完成请求')
+      if (parsed?.error || parsed?.is_error)
+        throw rateLimit(parsed, name) ?? new Error(name + ' 未成功完成请求')
+      if (name === 'gemini') sessionId = parsed?.session_id
       if (metered) measured = usageFor(name, parsed)
     }
     if (typeof text !== 'string' || !text.trim()) throw new Error(name + ' 未返回可用文本')
@@ -369,10 +416,18 @@ async function run(name, input, signal, probe = false, onUsage) {
     if (Object.entries(env).some(([key, value]) => /_KEY$|_TOKEN$/.test(key) && text.includes(value))) {
       throw new Error(name + ' 响应中包含连接凭据，内容已拦截')
     }
+    if (resumeId && sessionId !== resumeId) throw new Error(name + ' 未成功完成请求')
+    if (name === 'codex' && resumeId) measured = codexTurn(session.last.totals, usage)
     if (measured) onUsage(measured)
+    if (session) remember(session, sessionId, request.prompt, text.trim(), request.systemPrefix ?? '', usage)
     return text.trim()
+  } catch (error) {
+    // A failed turn may have changed the CLI's local history. Its retry
+    // receives a full request in a new native conversation.
+    if (session) session.last = undefined
+    throw error
   } finally {
-    await rm(cwd, { recursive: true, force: true })
+    if (!session || signal.aborted) await rm(cwd, { recursive: true, force: true })
   }
 }
 
@@ -386,15 +441,29 @@ export async function probeCli() {
   return Object.fromEntries(entries)
 }
 
-export async function invokeCli(endpoint, { system = '', prompt, signal, onUsage }) {
+export async function invokeCli(endpoint, request) {
+  const { system = '', prompt, signal, onUsage } = request
   const name = endpoint.model
   if (endpoint.kind !== 'cli' || typeof name !== 'string' || !Object.hasOwn(programs, name)) {
     throw new Error('不支持的本地 CLI')
   }
   if (typeof system !== 'string' || typeof prompt !== 'string' || !prompt.trim())
     throw new Error('请提供任务文本')
-  const input = '仅作文本协作，不使用工具或读取本地文件。\n' + system + '\n\n' + prompt
+  const compact = request.compactCli === true && (name === 'codex' || name === 'gemini')
+  const session = compact ? await sessionFor(name, request) : undefined
+  const { message, id } = transfer(session, { ...request, system })
+  const input = '仅作文本协作，不使用工具或读取本地文件。\n' + message
   if (Buffer.byteLength(input) > 1024 * 1024) throw new Error('CLI 输入超过 1 MiB')
   // In Gemini CLI, an @ reference may be interpreted as a local file request.
-  return run(name, name === 'gemini' ? input.replaceAll('@', '\\u0040') : input, signal, false, onUsage)
+  return run(
+    name,
+    name === 'gemini' ? input.replaceAll('@', '\\u0040') : input,
+    signal,
+    false,
+    onUsage,
+    compact,
+    session,
+    id,
+    request,
+  )
 }

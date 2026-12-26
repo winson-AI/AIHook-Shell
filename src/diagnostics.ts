@@ -56,6 +56,8 @@ const english: Record<string, string> = {
   请先等待当前任务完成或停止: 'Wait for the current task to finish or stop it.',
   无效的审计轮数: 'Invalid review limit.',
   'Gemini CLI 模型名称无效': 'Invalid Gemini CLI model name.',
+  '断点已失效，请重新发起任务': 'The checkpoint expired. Start a new task.',
+  请等待限流解除后再继续: 'Wait for the rate limit to clear before resuming.',
   无效的任务预算: 'Invalid task budget.',
   无效的审计方式: 'Invalid review mode.',
   无效的交接方式: 'Invalid handoff mode.',

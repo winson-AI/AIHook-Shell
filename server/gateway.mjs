@@ -1,3 +1,4 @@
+import { RateLimit, retryAt } from './rate.mjs'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import { quotaDiagnostic, quotaError, quotaMessage, quotaNotice } from './quota.mjs'
@@ -49,7 +50,7 @@ async function operation(endpoint, outerSignal, timeoutMs, run) {
   } catch (error) {
     if (outerSignal?.aborted) throw new DOMException('请求已取消', 'AbortError')
     if (signal.aborted) throw new GatewayError('请求超时，请检查服务状态')
-    if (error instanceof GatewayError) throw error
+    if (error instanceof GatewayError || error instanceof RateLimit) throw error
     throw new GatewayError('服务连接失败，请检查地址、证书和网络')
   }
 }
@@ -129,6 +130,8 @@ async function post(ctx, payload, { url = ctx.url, notify = false } = {}) {
   })
   if (!response.ok) {
     if (await billingFailure(response)) throw new GatewayError(quotaMessage)
+    if (response.status === 429)
+      throw new RateLimit('服务请求失败 (HTTP 429)', retryAt(response.headers.get('retry-after')))
     throw new GatewayError('服务请求失败 (HTTP ' + response.status + ')')
   }
   if (notify) {

@@ -497,6 +497,8 @@ export async function runTask({
   maxRounds = 2,
   auditMode = 'full',
   usage = emptyUsage(),
+  pause,
+  record,
   tokenBudget,
   callBudget,
   systemPrefix = '',
@@ -545,7 +547,7 @@ export async function runTask({
   const demo = mode === 'demo' ? demoScript(task, team, maxRounds, english) : null
   if (!['adaptive', 'full'].includes(auditMode)) throw new Error('无效的审计方式')
   const adaptive = !demo && (recheck ? !!recheck.packet.adaptive : auditMode === 'adaptive')
-  const request = !demo && metered(invoke, usage, { tokenBudget, callBudget })
+  const request = !demo && metered(invoke, usage, { tokenBudget, callBudget, pause, record })
   let workingText = recheck?.text ?? ''
   const local = new AbortController()
   const signal = external ? AbortSignal.any([external, local.signal]) : local.signal
@@ -684,6 +686,12 @@ export async function runTask({
       answer = await request({
         id,
         system: systemPrefix + system,
+        systemPrefix,
+        reusable:
+          !recheck &&
+          (reviewing
+            ? !context.final || round < maxRounds
+            : (!adaptive || i === 0) && (stage !== 'synthesis' || round < maxRounds)),
         prompt: JSON.stringify(payload),
         signal,
         stage,

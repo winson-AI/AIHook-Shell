@@ -48,7 +48,16 @@ import { makeExample } from './example'
 import { Modal, Logo, getError, Wait, Tick, ErrorBox } from './ui'
 import { ActivityPanel, CopyButton, Rich, EventItem, ReviewIssues, type Tab } from './Activity'
 import { TeamPanel, ModePanel, RoundsPanel } from './Team'
-import { AuditOptions, BudgetInputs, callLimit, stopReason, usageSummary, useBudget } from './Budget'
+import {
+  AuditOptions,
+  BudgetInputs,
+  CompactCli,
+  callLimit,
+  stopReason,
+  usageSummary,
+  useBudget,
+} from './Budget'
+import { ResumeNotice, ResumeConfirmation } from './Resume'
 import { Accounts, Library, Remove } from './Connections'
 import NetworkView from './Network'
 import LocalScan from './LocalScan'
@@ -59,6 +68,8 @@ import { Recorder, readFiles, validateAttachments } from './Media'
 import './style.css'
 
 const blank: Snapshot = { endpoints: [], skills: [], session: { active: false }, history: [], task: null }
+const supportsCompactCli = (e?: Snapshot['endpoints'][number]) =>
+  e?.kind === 'cli' && ['codex', 'gemini'].includes(e.model.toLowerCase())
 const nav = () =>
   [
     ['home', tr('工作台', 'Home'), LayoutDashboard],
@@ -126,6 +137,8 @@ function App() {
   const [linkParent, setParent] = useState(false)
   const [incremental, setIncremental] = useState(true)
   const [auditMode, setAuditMode] = useState<AuditMode>('adaptive')
+  const [compactCli, setCompactCli] = useState(true)
+  const [compactReview, setCompactReview] = useState(true)
   const [amendment, setAmendment] = useState<string>()
   const [mcp, setMcp] = useState(false)
   const [pending, setPending] = useState(false)
@@ -171,6 +184,8 @@ function App() {
   const recipients = data.endpoints.filter((e) =>
     draftTeam.some((a) => a.id === e.id || a.auditorId === e.id),
   )
+  const hasCli = recipients.some(supportsCompactCli)
+  const hasReviewCli = reviewers.some(({ reviewer }) => supportsCompactCli(reviewer))
   const budget = useBudget(callLimit(auditMode, draftTeam.length, rounds))
   const reviewBudget = useBudget(reviewers.length)
   const unsupported = attachments.filter(
@@ -267,6 +282,8 @@ function App() {
     setParent(false)
     setIncremental(true)
     setAuditMode('adaptive')
+    setCompactCli(true)
+    setCompactReview(true)
     budget.reset()
     reviewBudget.reset()
     warn('')
@@ -357,6 +374,7 @@ function App() {
         parentId: linkParent ? task?.id : undefined,
         ...(mode === 'live' && {
           auditMode,
+          compactCli: hasCli ? compactCli : undefined,
           ...budget.limits,
           incremental: linkParent && task?.mode === 'live' ? incremental : undefined,
         }),
@@ -377,6 +395,7 @@ function App() {
         mode: 'live',
         parentId: task.id,
         recheck: true,
+        compactCli: hasReviewCli ? compactReview : undefined,
         ...reviewBudget.limits,
         amendment,
         participants: reviewers.map(({ author, role, reviewer }) => ({
@@ -389,6 +408,26 @@ function App() {
       setTab('audit')
       await refresh()
     })
+    setPending(false)
+  }
+  const openResume = () => {
+    warn('')
+    setView('resume')
+  }
+  const resume = async () => {
+    if (!task?.resume || running || pending || (task.resume.retryAt ?? 0) > Date.now()) return
+    setPending(true)
+    await action(async () => {
+      await api<{ id: string }>('resume', { id: task.id })
+      // Recovery continues the existing task. Preserve any unsent follow-up.
+      setData((state) =>
+        state.task?.id === task.id ? { ...state, task: { ...state.task, resume: undefined } } : state,
+      )
+      close()
+      setTab('feed')
+    })
+    // A concurrent restart or expiry can invalidate a previously visible action.
+    await refresh().catch((err) => setError(getError(err)))
     setPending(false)
   }
   const toggleReplay = () => {
@@ -540,6 +579,7 @@ function App() {
                 </button>
               </div>
             )}
+            {task?.resume && <ResumeNotice task={task} open={openResume} disabled={pending || running} />}
             <div className="composer">
               {(attachments.length > 0 || skills.length > 0 || linkParent) && (
                 <div className="chips">
@@ -717,6 +757,7 @@ function App() {
               setMobileFeed(false)
             }}
             expand={() => setView('activity')}
+            resume={mobileFeed && task?.resume && !pending && !running ? openResume : undefined}
             recheck={
               canRecheck && !pending
                 ? () => {
@@ -917,7 +958,7 @@ function App() {
               <div className="row">
                 <img src="/logo.svg" width="34" alt="" />
                 <h3>AIHook Shell</h3>
-                <small>{tr('v0.7.0 · 本地工作区', 'v0.7.0 · Local workspace')}</small>
+                <small>{tr('v0.8.0 · 本地工作区', 'v0.8.0 · Local workspace')}</small>
               </div>
               <LanguagePicker />
               <button
@@ -959,6 +1000,9 @@ function App() {
                 )}
               </p>
             </div>
+          )}
+          {view === 'resume' && (
+            <ResumeConfirmation task={task} busy={running} pending={pending} submit={resume} />
           )}
           {view === 'recheck' && (
             <div className="stack">
@@ -1045,6 +1089,7 @@ function App() {
                       ),
                   )}
                   <BudgetInputs budget={reviewBudget} firstRound={reviewers.length} />
+                  {hasReviewCli && <CompactCli enabled={compactReview} change={setCompactReview} />}
                   <button
                     className="primary"
                     disabled={pending || reviewBudget.invalid || amendment?.trim() === ''}
@@ -1081,6 +1126,7 @@ function App() {
                 discussion={discussion}
               />
               <BudgetInputs budget={budget} firstRound={callLimit(auditMode, draftTeam.length, 1)} />
+              {hasCli && <CompactCli enabled={compactCli} change={setCompactCli} />}
               {recipients.map((e) => (
                 <div key={e.id} className="entry">
                   <Logo name={e.name} />

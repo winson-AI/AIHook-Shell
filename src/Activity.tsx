@@ -357,6 +357,7 @@ export function ActivityPanel({
   replaying,
   expand,
   recheck,
+  resume,
 }: {
   task: Task | null
   tab: Tab
@@ -367,6 +368,7 @@ export function ActivityPanel({
   replaying: boolean
   expand: () => void
   recheck?: () => void
+  resume?: () => void
 }) {
   const logs = task?.events || []
   const inherited = task && carriedIssues(task)
@@ -602,6 +604,12 @@ export function ActivityPanel({
               <div className="error" role="alert">
                 {diagnostic(task.error)}
               </div>
+            )}
+            {resume && (
+              <button className="soft wide-btn" onClick={resume}>
+                <RotateCcw />
+                {tr('查看重试详情', 'Review retry details')}
+              </button>
             )}
           </>
         )}

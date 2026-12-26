@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
+import { codexTurn, transfer, remember } from './context.mjs'
 import { invokeCli, probeCli } from './cli.mjs'
 import { runTask } from './engine.mjs'
 
@@ -114,6 +115,24 @@ async function fakeCommands(t) {
               }}))
             },10)
           }
+        }
+      } else if (input.includes('session-test')) {
+        const session = '12345678-1234-4321-a321-123456789abc'
+        const resume = args.includes('resume') || args.includes('--resume')
+        if (resume && !args.includes(session)) process.exit(4)
+        const info={cwd:process.cwd(),input,args,role:process.env.GEMINI_SYSTEM_MD&&fs.readFileSync(process.env.GEMINI_SYSTEM_MD,'utf8')}
+        const text=JSON.stringify(info)
+        if(name==='codex'){
+          if(resume && (args.includes('--no-subagents')||args.includes('--no-read-memories'))) process.exit(1)
+          if(!args.includes('--ignore-user-config')||!args.includes('read-only')||!args.includes('shell_tool'))process.exit(1)
+          console.log(JSON.stringify({type:'thread.started',thread_id:session}))
+          console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text}}))
+          console.log(JSON.stringify({type:'turn.completed',usage:resume?
+          {input_tokens:19249,output_tokens:578,cached_input_tokens:12078}:
+          {input_tokens:9137,output_tokens:277,cached_input_tokens:2944}}))
+        }else{
+          if(!args.includes('--admin-policy')||!args.includes('plan'))process.exit(1)
+          console.log(JSON.stringify({session_id:session,response:text,stats:{models:{m:{tokens:{prompt:2049,candidates:280,thoughts:1695}}}}}))
         }
       } else if (input.includes('cross-cli-fixture')) {
         const turn = JSON.parse(input.split('\n\n').at(-1))
@@ -343,4 +362,103 @@ cliTest('only the host can select a specific Gemini model and it cannot inject n
   assert(!info.args.includes('--danger'))
   process.env.AIHOOK_GEMINI_MODEL = 'gemini-any --extra'
   await assert.rejects(invokeCli(endpoint('gemini'), { prompt: 'text' }), /模型名称无效/)
+})
+
+cliTest(
+  'compact CLI transfers only unchanged role-local context by explicit ID and charges per-turn tokens',
+  async (t) => {
+    await fakeCommands(t)
+    for (const model of ['codex', 'gemini']) {
+      const usage = [],
+        transfers = []
+      const controller = new AbortController()
+      const same = {
+        signal: controller.signal,
+        conversation: {},
+        compactCli: true,
+        reusable: true,
+        system: 'session-test',
+        onUsage: (u) => usage.push(u),
+        onTransfer: (v) => transfers.push(v),
+      }
+      const body = {
+        task: { prompt: 'Stable goal '.repeat(90) },
+        member: { name: 'A' },
+        pending: [{ id: 'H1' }],
+      }
+      const first = await invokeCli(endpoint(model), {
+        ...same,
+        prompt: JSON.stringify({ ...body, stage: 'brainstorm' }),
+      })
+      const merge = JSON.stringify({
+        ...body,
+        stage: 'synthesis',
+        proposals: [{ text: first }, { text: 'New information' }],
+      })
+      const second = JSON.parse(await invokeCli(endpoint(model), { ...same, prompt: merge }))
+      const initial = JSON.parse(first)
+      assert.equal(initial.cwd, second.cwd)
+      assert(!initial.args.includes('--resume') && !initial.args.includes('resume'))
+      assert(!second.args.includes('--last'))
+      assert(second.args.includes(model === 'codex' ? 'resume' : '--resume'))
+      assert(!second.input.includes('Stable goal'))
+      assert(second.input.includes('New information'))
+      assert(second.input.includes('your previous reply'))
+      assert(transfers[1].reused && transfers[1].savedBytes > 1000)
+      if (model === 'codex') {
+        assert.deepEqual(usage[1], { inputTokens: 10112, outputTokens: 301, cachedTokens: 9134 })
+        assert(initial.args.includes('--no-subagents') && initial.args.includes('--no-read-memories'))
+        assert(initial.args.some((x) => x.startsWith('model_instructions_file=')))
+      } else {
+        assert(initial.role?.includes('No tools'))
+        assert.equal(usage[1].outputTokens, 1975)
+      }
+      const audit = JSON.parse(
+        await invokeCli(endpoint(model), {
+          ...same,
+          conversation: {},
+          prompt: JSON.stringify({ ...body, stage: 'audit', candidate: 'New draft' }),
+        }),
+      )
+      assert.notEqual(audit.cwd, initial.cwd)
+      assert(audit.input.includes('Stable goal') && !transfers[2].reused)
+      controller.abort()
+      for (let i = 0; i < 50 && [initial, audit].some((v) => existsSync(v.cwd)); i++) await wait(10)
+      assert(!existsSync(initial.cwd) && !existsSync(audit.cwd))
+    }
+  },
+)
+
+test('session counters cannot regress and an invalid session cannot cause partial prompts', () => {
+  const older = { inputTokens: 130, outputTokens: 30, cachedTokens: 60 }
+  assert.equal(codexTurn(older, undefined), undefined)
+  assert.equal(codexTurn(older, { ...older, outputTokens: 31, inputTokens: 129 }), undefined)
+  assert.equal(codexTurn(older, { inputTokens: 131, outputTokens: 31, cachedTokens: 62 }), undefined)
+  const session = {}
+  const initial = {
+    task: 'unchanged '.repeat(100),
+    member: 'cli',
+    candidate: 'version one',
+    pending: [{ id: 'H1' }],
+  }
+  const updated = {
+    ...initial,
+    candidate: 'version two',
+    pending: [],
+    checkIds: ['H2'],
+    excerpts: { 1: 'version two' },
+  }
+  const request = { prompt: JSON.stringify(updated), system: 'audit' }
+  remember(session, '--last', JSON.stringify(initial), 'old', '')
+  assert(!transfer(session, request).id)
+  remember(session, '12345678-1234-4321-a321-123456789abc', JSON.stringify(initial), 'old', '')
+  const { message, id } = transfer(session, request)
+  assert(id)
+  const payload = JSON.parse(message.split('\n\n').at(-1))
+  assert.deepEqual(payload.reuse, ['task', 'member'])
+  assert.deepEqual(payload.pending, [])
+  assert.equal(payload.candidate, updated.candidate)
+  assert.deepEqual(payload.checkIds, ['H2'])
+  assert.deepEqual(payload.excerpts, updated.excerpts)
+  assert(!transfer(session, { ...request, systemPrefix: 'changed' }).id)
 })

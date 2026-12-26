@@ -59,6 +59,10 @@ test('live defaults, explicit incremental handoff and full discussion have disti
   const send = button(dialog, '确认并开始协作')
   const include = button(dialog, '附上当前任务和成果作为上下文')
   const delta = button(dialog, '增量交接')
+  const compact = button(dialog, '精简 CLI 上下文')
+  await expect(compact).toHaveAttribute('aria-pressed', 'true')
+  await expect(compact).toContainText('审计保持独立')
+  await expect(compact).toContainText('本机保留原生会话')
   await expect(button(dialog, '按需审计')).toHaveAttribute('aria-pressed', 'true')
   await expect(button(dialog, '按需审计')).toContainText('最多 8 次调用')
   await expect(button(dialog, '完整审计')).toContainText('最多 18 次调用')
@@ -71,6 +75,7 @@ test('live defaults, explicit incremental handoff and full discussion have disti
   await expect(dialog).toHaveCount(0)
   expect(posts[0]).toMatchObject({
     auditMode: 'adaptive',
+    compactCli: true,
     tokenBudget: 100000,
     callBudget: 8,
     discussion: 'focused',
@@ -85,6 +90,7 @@ test('live defaults, explicit incremental handoff and full discussion have disti
   expect(posts[1]).toMatchObject({ auditMode: 'adaptive', incremental: true, parentId: 'task-1' })
   await confirm(page)
   await button(dialog, '完整审计').click()
+  await compact.click()
   await expect(dialog).toContainText('要求逐字引用')
   await expect(dialog.getByLabel('调用次数上限')).toHaveValue('18')
   await include.click()
@@ -93,10 +99,16 @@ test('live defaults, explicit incremental handoff and full discussion have disti
   await dialog.getByLabel('调用次数上限').clear()
   await send.click()
   await expect(dialog).toHaveCount(0)
-  expect(posts[2]).toMatchObject({ auditMode: 'full', incremental: false, parentId: 'task-2' })
+  expect(posts[2]).toMatchObject({
+    auditMode: 'full',
+    compactCli: false,
+    incremental: false,
+    parentId: 'task-2',
+  })
   expect(posts[2]).not.toHaveProperty('callBudget')
   expect(posts[2]).not.toHaveProperty('tokenBudget')
   await confirm(page)
+  await expect(compact).toHaveAttribute('aria-pressed', 'true')
   await expect(dialog.getByLabel('Token 预算')).toHaveValue('100000')
   await expect(dialog.getByLabel('调用次数上限')).toHaveValue('8')
 })
@@ -142,6 +154,7 @@ test('review-only budgets are editable without enabling a new round of proposals
   await button(page, '复核原稿').click()
   const dialog = page.getByRole('dialog')
   const start = button(dialog, '确认并复核原稿')
+  await button(dialog, '精简 CLI 上下文').click()
   await expect(dialog.getByLabel('调用次数上限')).toHaveValue('2')
   await dialog.getByLabel('调用次数上限').fill('0')
   await expect(start).toBeDisabled()
@@ -149,7 +162,12 @@ test('review-only budgets are editable without enabling a new round of proposals
   await dialog.getByLabel('Token 预算').fill('1234')
   await start.click()
   await expect(dialog).toHaveCount(0)
-  expect(posts[0]).toMatchObject({ recheck: true, parentId: 'previous', tokenBudget: 1234 })
+  expect(posts[0]).toMatchObject({
+    recheck: true,
+    parentId: 'previous',
+    tokenBudget: 1234,
+    compactCli: false,
+  })
   for (const key of ['incremental', 'auditMode', 'callBudget']) expect(posts[0]).not.toHaveProperty(key)
 })
 

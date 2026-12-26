@@ -20,6 +20,7 @@ import {
   Mic,
   MessageCircle,
   PhoneCall,
+  RotateCcw,
 } from 'lucide-react'
 import claude from '@lobehub/icons-static-svg/icons/claude-color.svg'
 import openai from '@lobehub/icons-static-svg/icons/openai.svg'
@@ -96,6 +97,7 @@ const panels = () =>
     mic: [Mic, tr('语音输入', 'Voice input')],
     confirm: [Radio, tr('确认实时协作', 'Confirm live task')],
     recheck: [ShieldCheck, tr('确认复核', 'Confirm draft review')],
+    resume: [RotateCcw, tr('确认恢复任务', 'Confirm task recovery')],
   }) as const
 export function Modal({
   view,

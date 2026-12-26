@@ -19,6 +19,7 @@ export type View =
   | 'mic'
   | 'confirm'
   | 'recheck'
+  | 'resume'
 export type Provider = 'ollama' | 'openai' | 'anthropic' | 'gemini' | 'a2a' | 'mcp' | 'cli'
 export type Endpoint = {
   id: string
@@ -70,6 +71,17 @@ export type Usage = {
   estimatedCalls: number
   stop?: 'tokens' | 'calls' | 'unchanged'
 }
+export type RequestUsage = {
+  name: string
+  stage: string
+  inputTokens: number
+  outputTokens: number
+  cachedTokens: number
+  estimated: boolean
+  reused: boolean
+  savedBytes: number
+  failed: boolean
+}
 export type RecordHead = {
   id: string
   title: string
@@ -84,6 +96,9 @@ export type RecordHead = {
 }
 export type Task = RecordHead & {
   discussion?: Discussion
+  compactCli?: boolean
+  requests?: RequestUsage[]
+  resume?: { failed: string[]; saved: number; retryAt?: number }
   prompt: string
   participants: Agent[]
   events: Log[]
