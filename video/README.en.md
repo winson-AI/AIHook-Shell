@@ -1,6 +1,6 @@
 # AIHook Shell · One task, six perspectives
 
-[简体中文](README.md) · [AIHook Shell](../README.en.md) · **[Download v0.5.0](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.5.0)**
+[简体中文](README.md) · [AIHook Shell](../README.en.md) · **[Download v0.6.0](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.6.0)**
 
 **Watch the two-minute demo** · Mandarin audio · English captions · 720p
 

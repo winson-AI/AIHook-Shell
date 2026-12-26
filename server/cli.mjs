@@ -123,6 +123,11 @@ async function prepareGemini(cwd) {
 }
 
 const cancelled = () => new DOMException('CLI 请求已取消', 'AbortError')
+const claudeLogin = 'Claude Code 登录已失效，请在终端运行 claude auth login 完成授权后重试'
+const needsLogin = (text) =>
+  /(?:failed to authenticate: this login reached its time limit|not logged in|please (?:run|use) (?:claude auth login|\/login))/i.test(
+    text,
+  )
 
 function execute(name, options, input, signal, probe) {
   return new Promise((resolve, reject) => {
@@ -141,6 +146,7 @@ function execute(name, options, input, signal, probe) {
     const chunks = []
     let total = 0
     let error
+    let authError = false
     function stop(reason) {
       if (error) return
       error = reason
@@ -167,6 +173,7 @@ function execute(name, options, input, signal, probe) {
         // Never include potentially sensitive diagnostic output in task logs.
         if (stream === child.stdout) chunks.push(chunk)
         if (probe || error) return
+        if (name === 'claude' && stream === child.stderr && needsLogin(pending + chunk)) authError = true
         // A CLI may wait or retry after a billing error. End its process group
         // on the first complete diagnostic, including fragmented UTF-8 lines.
         if (stream === child.stdout && name === 'codex') {
@@ -199,6 +206,8 @@ function execute(name, options, input, signal, probe) {
       ) {
         return reject(new Error(quotaMessage))
       }
+      if (!error && !probe && code !== 0 && name === 'claude' && (authError || needsLogin(output)))
+        return reject(new Error(claudeLogin))
       if (error || code !== 0) return reject(error || failure)
       resolve(output)
     })
@@ -224,6 +233,7 @@ async function run(name, input, signal, probe = false) {
         /* Only accept the final response. */
       }
       text = name === 'gemini' ? parsed?.response : parsed?.result
+      if (name === 'claude' && parsed?.is_error && needsLogin(text)) throw new Error(claudeLogin)
       if (parsed?.error || parsed?.is_error) throw new Error(name + ' 未成功完成请求')
     }
     if (typeof text !== 'string' || !text.trim()) throw new Error(name + ' 未返回可用文本')

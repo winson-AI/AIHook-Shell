@@ -90,6 +90,8 @@ const english: Record<string, string> = {
   请求格式错误: 'Invalid request format.',
   '本机操作失败，请检查权限与服务状态': 'Local operation failed. Check permissions and service status.',
   'CLI 请求已取消': 'CLI request cancelled.',
+  'Claude Code 登录已失效，请在终端运行 claude auth login 完成授权后重试':
+    'Claude Code sign-in expired. Run claude auth login in a terminal, complete authorization and try again.',
   ' 调用失败，请检查 CLI 版本、登录及权限': ' call failed. Check the CLI version, sign-in and permissions.',
   ' 请求超时': ' request timed out.',
   ' 输出超过 1 MiB': ' output exceeded 1 MiB.',

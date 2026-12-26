@@ -45,7 +45,7 @@ import {
 } from './model'
 import { makeExample } from './example'
 import { Modal, Logo, getError, Wait, Tick, ErrorBox } from './ui'
-import { ActivityPanel, CopyButton, Rich, EventItem, type Tab } from './Activity'
+import { ActivityPanel, CopyButton, Rich, EventItem, ReviewIssues, type Tab } from './Activity'
 import { TeamPanel, ModePanel, RoundsPanel } from './Team'
 import { Accounts, Library, Remove } from './Connections'
 import NetworkView from './Network'
@@ -122,6 +122,7 @@ function App() {
   const [discussion, setDiscussion] = useState<Discussion>('shared')
   const [custom, customize] = useState<Agent[] | null>(null)
   const [linkParent, setParent] = useState(false)
+  const [amendment, setAmendment] = useState<string>()
   const [mcp, setMcp] = useState(false)
   const [pending, setPending] = useState(false)
   const [warning, warn] = useState(''),
@@ -148,6 +149,21 @@ function App() {
   const member = team.find((a) => a.id === agentId)
   const running = !!data.runningId
   const liveEndpoints = data.endpoints.filter((e) => e.kind !== 'mcp')
+  const canRecheck =
+    task?.canRecheck === true && task.mode === 'live' && task.status !== 'running' && !running
+  const matching = (name: string) => liveEndpoints.find((e) => e.name === name)
+  const reviewers = canRecheck
+    ? task.participants.map(({ name, role, auditorName }) => ({
+        name,
+        role,
+        auditorName,
+        author: matching(name),
+        reviewer: matching(auditorName),
+      }))
+    : []
+  const missing = [...new Set(reviewers.flatMap(({ name, auditorName }) => [name, auditorName]))].filter(
+    (name) => !matching(name),
+  )
   const recipients = data.endpoints.filter((e) =>
     draftTeam.some((a) => a.id === e.id || a.auditorId === e.id),
   )
@@ -333,6 +349,27 @@ function App() {
       setDraft('')
       setAttachments([])
       collapse(false)
+      await refresh()
+    })
+    setPending(false)
+  }
+  const recheck = async () => {
+    if (!canRecheck || pending || missing.length) return
+    setPending(true)
+    await action(async () => {
+      const { id } = await api<{ id: string }>('tasks', {
+        mode: 'live',
+        parentId: task.id,
+        recheck: true,
+        amendment,
+        participants: reviewers.map(({ author, role, reviewer }) => ({
+          id: author!.id,
+          role,
+          auditorId: reviewer!.id,
+        })),
+      })
+      choose(id)
+      setTab('audit')
       await refresh()
     })
     setPending(false)
@@ -663,6 +700,14 @@ function App() {
               setMobileFeed(false)
             }}
             expand={() => setView('activity')}
+            recheck={
+              canRecheck && !pending
+                ? () => {
+                    setAmendment(undefined)
+                    setView('recheck')
+                  }
+                : undefined
+            }
           />
           <button
             className="open-feed soft"
@@ -852,7 +897,7 @@ function App() {
               <div className="row">
                 <img src="/logo.svg" width="34" alt="" />
                 <h3>AIHook Shell</h3>
-                <small>{tr('v0.5.0 · 本地工作区', 'v0.5.0 · Local workspace')}</small>
+                <small>{tr('v0.6.0 · 本地工作区', 'v0.6.0 · Local workspace')}</small>
               </div>
               <LanguagePicker />
               <button
@@ -895,6 +940,104 @@ function App() {
               </p>
             </div>
           )}
+          {view === 'recheck' && (
+            <div className="stack">
+              {!canRecheck ? (
+                <p>
+                  {tr(
+                    '当前暂时无法复核，请检查任务状态。',
+                    'Check the task status before starting another review.',
+                  )}
+                </p>
+              ) : missing.length ? (
+                <>
+                  <p>
+                    {tr('请先添加与原团队同名的连接', 'Add connections matching the original team')} ·{' '}
+                    {missing.join(tr('、', ', '))}
+                  </p>
+                  <button className="primary" onClick={() => openAccounts()}>
+                    {tr('添加连接', 'Add connection')}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <b>{task.title}</b>
+                  <p>
+                    {amendment !== undefined
+                      ? tr(
+                          '每位审计员会收到修订稿、原任务、提案、回复、审计记录及未决意见。原记录保持不变。',
+                          'Reviewers receive the revision, original task, proposals, replies, reviews and open issues. The original record stays unchanged.',
+                        )
+                      : tr(
+                          '仅复核原合并稿，不改写正文。每位审计员会收到上次任务、原合并稿、相关提案、回复、审计记录和未决意见。',
+                          'The original draft will stay unchanged. Each reviewer receives the previous task, merged draft, relevant proposals, replies, audit history and open issues.',
+                        )}
+                  </p>
+                  {task.pending && <ReviewIssues items={task.pending} />}
+                  {amendment === undefined ? (
+                    <button
+                      className="soft"
+                      onClick={() =>
+                        setAmendment(
+                          task.events.findLast((e) => e.stage === 'synthesis' && e.kind === 'message')
+                            ?.text ?? '',
+                        )
+                      }
+                    >
+                      {tr('按意见修订后复核', 'Edit before review')}
+                    </button>
+                  ) : (
+                    <>
+                      <textarea
+                        aria-label={tr('修订稿', 'Revised draft')}
+                        value={amendment}
+                        rows={9}
+                        maxLength={65536}
+                        onChange={(e) => setAmendment(e.target.value)}
+                      />
+                      <button className="soft" onClick={() => setAmendment(undefined)}>
+                        {tr('放弃修改，复核原稿', 'Discard edits and review original')}
+                      </button>
+                    </>
+                  )}
+                  <p className="muted">
+                    {tr(
+                      '按原团队名称匹配，请核对实际接收连接。最多调用 ',
+                      'Connections are matched by name. Verify each recipient. Up to ',
+                    )}
+                    {reviewers.length}
+                    {tr(' 次，可能产生费用。', ' calls. Charges may apply.')}
+                  </p>
+                  {reviewers.map(
+                    ({ name, reviewer }) =>
+                      reviewer && (
+                        <div key={name} className="entry">
+                          <Logo name={reviewer.name} />
+                          <div className="flex">
+                            <b>
+                              {reviewer.name} {tr('审计', 'reviews')} {name}
+                            </b>
+                            <p>
+                              {reviewer.url || tr('本地 CLI', 'Local CLI')} · {reviewer.model}
+                            </p>
+                          </div>
+                        </div>
+                      ),
+                  )}
+                  <button
+                    className="primary"
+                    disabled={pending || amendment?.trim() === ''}
+                    onClick={recheck}
+                  >
+                    {pending ? <Wait /> : <ShieldCheck />}{' '}
+                    {amendment !== undefined
+                      ? tr('确认并复核修订稿', 'Confirm and review revision')
+                      : tr('确认并复核原稿', 'Confirm and review')}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
           {view === 'confirm' && (
             <div className="stack">
               <p>
@@ -926,10 +1069,23 @@ function App() {
                 </div>
               ))}
               {task?.mode === 'live' && task.result && (
-                <button className="choice" onClick={() => setParent(!linkParent)}>
-                  <Tick on={linkParent} />
-                  {tr('附上当前任务和成果作为上下文', 'Include the current task and result as context')}
-                </button>
+                <>
+                  <button className="choice" aria-pressed={linkParent} onClick={() => setParent(!linkParent)}>
+                    <Tick on={linkParent} />
+                    {tr('附上当前任务和成果作为上下文', 'Include the current task and result as context')}
+                  </button>
+                  {linkParent && (
+                    <div>
+                      <p className="muted">
+                        {tr(
+                          '未决意见清单也将发给以上连接。所有终审员核对通过后，带入的意见才会结清。',
+                          'These connections will also receive the open issues. Carried items remain open until all final reviewers approve.',
+                        )}
+                      </p>
+                      {task.pending && <ReviewIssues items={task.pending} />}
+                    </div>
+                  )}
+                </>
               )}
               {!!attachments.some((a) => a.dataUrl) && (
                 <p className="warn">

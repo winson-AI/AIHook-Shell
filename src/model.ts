@@ -17,6 +17,7 @@ export type View =
   | 'activity'
   | 'mic'
   | 'confirm'
+  | 'recheck'
 export type Provider = 'ollama' | 'openai' | 'anthropic' | 'gemini' | 'a2a' | 'mcp' | 'cli'
 export type Endpoint = {
   id: string
@@ -39,6 +40,7 @@ export type Session = {
 }
 export type Attachment = { name: string; type: string; text?: string; dataUrl?: string }
 export type Stage = 'brief' | 'brainstorm' | 'debate' | 'audit' | 'revise' | 'synthesis' | 'complete'
+export type Blocker = { id: string; name: string; round: number; final: boolean; text: string }
 export type Log = {
   stage: Stage
   kind: 'status' | 'message' | 'review' | 'result' | 'feedback'
@@ -46,12 +48,15 @@ export type Log = {
   messageId?: string
   previousId?: string
   replyTo?: string
-  reply?: { decision: 'accept' | 'adapt' | 'challenge'; quote: string; reason: string }
+  reply?: { decision: 'accept' | 'adapt' | 'challenge'; quote: string; reason: string; adopted?: boolean }
   replyError?: boolean
+  amended?: boolean
   final?: boolean
   round: number
   text: string
   verdict?: 'pass' | 'revise'
+  checked?: string[]
+  issueId?: string
   time: number
 }
 export type Status = 'completed' | 'needs_review' | 'running' | 'cancelled' | 'failed'
@@ -67,6 +72,11 @@ export type Task = RecordHead & {
   skills: string[]
   error?: string
   parentTitle?: string
+  handoff?: Blocker[]
+  pending?: Blocker[]
+  canRecheck?: boolean
+  recheckOf?: string
+  amended?: boolean
 }
 export type NearbyState =
   | { active: false }

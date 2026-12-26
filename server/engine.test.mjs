@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { runTask } from './engine.mjs'
+import { pendingReviews, runTask } from './engine.mjs'
 
 const participants = ['Claude Code', 'Codex', 'Gemini', 'DeepSeek', 'OpenClaw', 'Hermes'].map((name, i) => ({
   name,
@@ -34,7 +34,7 @@ function live(override, options = {}) {
       calls.push(call)
       const response = override?.(call)
       if (response !== undefined) return response
-      if (call.stage === 'audit') return JSON.stringify(review(call.candidate))
+      if (call.stage === 'audit') return JSON.stringify({ ...review(call.candidate), checked: call.checkIds })
       return '行程需保留已锁定项目并计算总费用。' + call.id + '/' + call.stage + '/' + call.round
     },
     ...options,
@@ -453,5 +453,101 @@ test('numbered excerpts recover exact spaces and untrusted or out-of-range refer
       assert.equal(result.status, 'needs_review')
       assert.ok(!calls.some((c) => c.stage === 'synthesis'))
     }
+  }
+})
+
+test('all unresolved member checks survive retries and close only on acknowledgment by the assigned reviewer', async () => {
+  const { calls, events, done } = live(
+    (c) => {
+      if (c.stage === 'audit' && c.member.id === 'agent-0' && !c.final && c.round < 3)
+        return JSON.stringify({
+          ...review(c.candidate, 'revise'),
+          feedback: 'Missing verification of the concern from round ' + c.round,
+        })
+    },
+    { maxRounds: 3 },
+  )
+  assert.equal((await done).status, 'completed')
+  const prior = events.filter((e) => e.verdict === 'revise').map((e) => e.issueId)
+  assert.equal(new Set(prior).size, 2)
+  for (const call of calls.filter((c) => c.round === 3 && c.stage !== 'synthesis' && !c.final)) {
+    assert.deepEqual(
+      call.pending.map((i) => i.id),
+      call.member.id === 'agent-0' ? prior : [],
+    )
+  }
+  assert.deepEqual(events.find((e) => e.checked).checked, prior)
+  assert.deepEqual(pendingReviews({ events, participants: participants.slice(0, 2) }), [])
+})
+
+test('inherited checks require every final reviewer on the same draft with no stale or duplicate IDs', async () => {
+  const handoff = ['H1', 'H2'].map((id) => ({
+    id,
+    text: 'Earlier concern ' + id,
+    name: 'Previous reviewer',
+    round: 1,
+    final: false,
+  }))
+  for (const checked of [undefined, ['H1'], ['H2', 'H2'], ['H1', 'R8'], ['H2', 'H1']]) {
+    const { calls, events, done } = live(
+      (c) => {
+        if (c.stage === 'brainstorm') return '#AIHOOK-RESOLVED: [H1,H2]'
+        if (c.final && c.id === 'reviewer-0') return JSON.stringify({ ...review(c.candidate), checked })
+      },
+      { handoff, maxRounds: 1 },
+    )
+    const valid = checked?.[0] === 'H2' && checked[1] === 'H1'
+    assert.equal((await done).status, valid ? 'completed' : 'needs_review')
+    assert.equal(calls.length, 9)
+    for (const c of calls) assert.deepEqual(c.pending, handoff)
+    const result = pendingReviews({ participants: participants.slice(0, 2), events, handoff })
+    assert.deepEqual(
+      result.filter((x) => x.id.startsWith('H')),
+      valid ? [] : handoff,
+    )
+    if (!valid) assert(events.some((e) => e.final && e.replyError && e.verdict === 'revise'))
+  }
+  const events = [0, 1].map((i) => ({
+    kind: 'review',
+    agentId: participants[i].id,
+    verdict: 'pass',
+    final: true,
+    replyTo: 'm' + i,
+    round: 1,
+    checked: ['H1', 'H2'],
+  }))
+  assert.deepEqual(pendingReviews({ participants: participants.slice(0, 2), events, handoff }), handoff)
+})
+
+test('an explicit full adoption retains the assigned text and still requires each independent review', async () => {
+  for (const mutation of [
+    {},
+    { decision: 'challenge' },
+    { quote: 'forged' },
+    { proposal: { from: 'peer', id: 'fake' } },
+    { proposal: { from: 'own' } },
+  ]) {
+    const { done, events, calls } = live(
+      (c) => {
+        if (c.stage === 'debate')
+          return peerReply(c, { decision: 'accept', proposal: { from: 'peer' }, ...mutation })
+      },
+      { discussion: 'focused', maxRounds: 1 },
+    )
+    const valid = Object.keys(mutation).length === 0
+    assert.equal((await done).status, valid ? 'completed' : 'needs_review')
+    if (valid) {
+      assert.equal(calls.filter((c) => c.stage === 'audit').length, 4)
+      for (const e of events.filter((e) => e.reply)) {
+        assert.equal(e.reply.adopted, true)
+        const source = events.find((s) => s.messageId === e.replyTo)
+        assert.notEqual(e.agentId, source.agentId)
+        assert.equal(e.text, source.text)
+        assert.equal(
+          calls.find((c) => c.stage === 'audit' && c.member.id === e.agentId).candidate,
+          source.text,
+        )
+      }
+    } else assert(!calls.some((c) => c.stage === 'synthesis'))
   }
 })

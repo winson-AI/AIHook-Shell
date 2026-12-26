@@ -5,6 +5,8 @@ export const quotaMessage = '账号余额或可用 token 已耗尽，任务已�
 const billingCode =
   /^(?:insufficient_(?:balance|quota|credits|funds|tokens)|billing_hard_limit_reached|credits_exhausted|out_of_tokens|payment_required)$/i
 const notices = [
+  /^(?:you(?:'ve| have) (?:hit|reached) your (?:usage )?limit|(?:claude (?:ai |code )?)?usage limit reached)(?:\b[., ·–—-].*)?$/i,
+  /^(?:your )?(?:remaining |available )?(?:token|credit)s? (?:balance|remaining)\s*(?::|is)\s*0$/i,
   /^(?:(?:you(?:'re| are| have run)|you've run) )?out of (?:tokens|credits)$/i,
   /^no (?:available |remaining )?(?:credits|tokens)(?: left| remaining| available)?$/i,
   /^insufficient (?:account )?(?:credits|balance|funds)$/i,
@@ -49,6 +51,7 @@ export function quotaDiagnostic(line) {
   const text = stripVTControlCharacters(line)
     .trim()
     .replace(/^(?:api error|error|warning)[:：]\s*(?:\d{3}\s+)?/i, '')
+  if (/^api error[:：]\s*402\b/i.test(text)) return true
   if (billingCode.test(text) || quotaNotice(text)) return true
   if (!text.startsWith('{') || !text.endsWith('}')) return false
   try {

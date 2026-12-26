@@ -21,7 +21,7 @@ import {
   Smartphone,
 } from 'lucide-react'
 import { lazy, Suspense } from 'react'
-import { clock, download, stageNames, statuses, type Agent, type Task, type Log } from './model'
+import { clock, download, stageNames, statuses, type Agent, type Blocker, type Task, type Log } from './model'
 import { Logo, tone, Wait } from './ui'
 import './threads.css'
 
@@ -34,13 +34,18 @@ export function Rich({ text }: { text: string }) {
   )
 }
 const speaker = (event: Log, member?: Agent) =>
-  event.kind !== 'review'
-    ? member?.name
-    : event.replyError
-      ? tr('本地校验', 'Local check')
-      : member?.auditorName
+  event.amended
+    ? tr('提交的修订稿', 'Submitted revision')
+    : event.kind !== 'review'
+      ? member?.name
+      : event.replyError
+        ? tr('本地校验', 'Local check')
+        : member?.auditorName
 
-const verdict = (event: Log) => (event.verdict === 'pass' ? tr('通过', 'Pass') : tr('需修订', 'Revise'))
+const verdict = (event: Log) =>
+  event.verdict === 'pass'
+    ? tr('通过', 'Pass')
+    : tr('需修订', 'Revise') + (event.issueId ? ' · ' + event.issueId : '')
 
 function stageLabel(event: Log) {
   if (event.kind === 'feedback') return tr('外部反馈', 'Device feedback')
@@ -53,6 +58,7 @@ function stageLabel(event: Log) {
 
 function replyLabel(event: Log) {
   if (event.replyError) return tr('回复未通过校验', 'Invalid reply')
+  if (event.reply?.adopted) return tr('原文采纳', 'Adopted in full')
   if (event.stage === 'revise' && event.replyTo) return tr('回应审计', 'Addressing review')
   if (event.reply) {
     return {
@@ -77,6 +83,49 @@ function describeEvent(task: Task, event: Log) {
     .join(' · ')
 }
 
+function checkedLabel(event: Log) {
+  if (event.kind !== 'review' || event.verdict !== 'pass' || event.replyError || !event.checked?.length)
+    return ''
+  return tr('已核对', 'Checked') + ' · ' + event.checked.join(tr('、', ', '))
+}
+
+function issueCount(items: Blocker[], carried: boolean) {
+  const title = carried ? tr('上次带入', 'Carried over') : tr('未决意见', 'Open issues')
+  return title + ' · ' + items.length + tr(' 项', '')
+}
+
+function issueSource(item: Blocker) {
+  return [
+    item.id,
+    item.name,
+    tr('第 ', 'Round ') + item.round + tr(' 轮', ''),
+    item.final ? tr('终审', 'Final review') : tr('提案审计', 'Proposal review'),
+  ].join(' · ')
+}
+
+export function ReviewIssues({ items, carried = false }: { items: Blocker[]; carried?: boolean }) {
+  const title = issueCount(items, carried)
+  if (!items.length) return <p className="review-issues">{title}</p>
+  return (
+    <details className={'review-issues' + (carried ? '' : ' unresolved')}>
+      <summary>
+        <ChevronRight />
+        {title}
+      </summary>
+      {items.map((item) => (
+        <section key={item.id}>
+          <b>{issueSource(item)}</b>
+          <p>{item.text}</p>
+        </section>
+      ))}
+    </details>
+  )
+}
+
+function carriedIssues(task: Task) {
+  return task.parentTitle || task.handoff?.length ? task.handoff : undefined
+}
+
 function auditReport(task: Task) {
   // Number the actual messages once so all reviewers can refer to the same draft.
   const linked = task.events.some((e) => e.replyTo)
@@ -88,6 +137,7 @@ function auditReport(task: Task) {
       '## #' + (index + 1) + ' · ' + describeEvent(task, e) + ' · ' + clock(e.time),
       previous >= 0 && tr('本人上一稿 #', 'Previous draft #') + (previous + 1),
       source >= 0 && tr('原文 #', 'Source #') + (source + 1),
+      checkedLabel(e),
       e.reply && !e.replyError && '> ' + e.reply.quote.replace(/\n/g, '\n> '),
       e.reply && !e.replyError && tr('**理由** ', '**Reason** ') + e.reply.reason,
       e.text,
@@ -95,12 +145,22 @@ function auditReport(task: Task) {
       .filter(Boolean)
       .join('\n\n')
   })
+  const issueRows = (items?: Blocker[], carried = false) =>
+    items
+      ? [
+          '## ' + issueCount(items, carried),
+          ...items.map((item) => '### ' + issueSource(item) + '\n\n> ' + item.text.replace(/\n/g, '\n> ')),
+        ]
+      : []
   return [
     '# ' + task.title + tr(' · 审计记录', ' · Audit log'),
     (task.mode === 'demo' ? tr('脚本演示', 'Scripted demo') : tr('实时协作', 'Live task')) +
       ' · ' +
       statuses()[task.status],
     task.prompt,
+    ...(task.parentTitle ? [tr('接续自', 'Continued from') + ' · ' + task.parentTitle] : []),
+    ...issueRows(carriedIssues(task), true),
+    ...issueRows(task.pending),
     ...rows,
   ].join('\n\n')
 }
@@ -217,6 +277,7 @@ export function EventItem({
       task?.participants.find((m) => m.id === source.agentId),
     )
   const label = !review && replyLabel(event)
+  const checked = checkedLabel(event)
   const [full, setFull] = useState(false)
   return (
     <article className={'event' + (detail ? ' clickable' : '')} style={tone(name || '')}>
@@ -257,6 +318,7 @@ export function EventItem({
             <b className={event.replyError ? 'invalid' : event.reply?.decision}>{label}</b>
           </div>
         )}
+        {checked && <div className="review-checked">{checked}</div>}
         {!detail && <ReplyEvidence event={event} />}
         {detail ? (
           <button className="event-link" onClick={detail}>
@@ -291,6 +353,7 @@ export function ActivityPanel({
   collapse,
   replaying,
   expand,
+  recheck,
 }: {
   task: Task | null
   tab: Tab
@@ -300,8 +363,10 @@ export function ActivityPanel({
   collapse: () => void
   replaying: boolean
   expand: () => void
+  recheck?: () => void
 }) {
   const logs = task?.events || []
+  const inherited = task && carriedIssues(task)
   const feed = logs.filter((e) => e.kind === 'message' || e.kind === 'feedback' || e.kind === 'review')
   const filtered = tab === 'audit' ? feed.filter((e) => e.kind === 'review') : feed
   const currentRound = logs.findLast((e) => e.round > 0)?.round
@@ -393,6 +458,18 @@ export function ActivityPanel({
                 ))}
               </div>
             )}
+            {task.recheckOf && (
+              <p className="muted">
+                {task.amended
+                  ? tr('本次复核使用提交的修订稿。', 'Final review of the submitted revision.')
+                  : tr('仅复核原合并稿，未改写正文。', 'Final review of the unchanged original draft.')}
+              </p>
+            )}
+            {tab !== 'feed' && recheck && (
+              <button className="soft wide-btn" onClick={recheck}>
+                <ShieldCheck /> {tr('复核原稿', 'Review original draft')}
+              </button>
+            )}
             {tab === 'out' ? (
               task.result ? (
                 <div className="output">
@@ -458,7 +535,7 @@ export function ActivityPanel({
                             )}
                       </p>
                     </div>
-                    {filtered.length > 0 && (
+                    {(filtered.length > 0 || !!task.handoff?.length || !!task.pending?.length) && (
                       <button
                         className="icon"
                         title={tr('导出审计记录', 'Export audit log')}
@@ -469,6 +546,10 @@ export function ActivityPanel({
                       </button>
                     )}
                   </div>
+                )}
+                {tab === 'audit' && task.pending && <ReviewIssues items={task.pending} key={task.id} />}
+                {tab === 'audit' && inherited && (
+                  <ReviewIssues items={inherited} carried key={'handoff-' + task.id} />
                 )}
                 <div className="timeline">
                   {filtered.map((e, index) => {

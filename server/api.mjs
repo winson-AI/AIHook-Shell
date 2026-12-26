@@ -9,7 +9,7 @@ import {
   unlinkSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { runTask } from './engine.mjs'
+import { pendingReviews, reviewDraft, runTask } from './engine.mjs'
 import { callTool, listTools, validateEndpointUrl, invokeAgent } from './gateway.mjs'
 import { createDiscovery } from './local.mjs'
 import { createDevices } from './devices.mjs'
@@ -182,9 +182,23 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
   })
   function launch(data) {
     check(!running, '请先等待当前任务完成或停止')
-    const { mode, participants: input, maxRounds = 2, skillIds = [] } = data
-    const { discussion = 'shared' } = data
-    const language = data.language === 'en' ? 'en' : 'zh'
+    const { mode, participants: input, skillIds = [] } = data
+    const previous = data.parentId ? loadTask(data.parentId) : null
+    if (previous) check(previous.mode === mode && previous.result, '无法使用这条历史记录')
+    const recheck = data.recheck === true ? eligibleDraft(previous) : undefined
+    if (data.recheck)
+      check(recheck && !data.prompt && !data.attachments?.length && !skillIds.length, '无法使用这条历史记录')
+    if (data.amendment !== undefined) {
+      check(recheck, '无法使用这条历史记录')
+      const text = field(data.amendment, 65536, '内容')
+      if (text !== recheck.text) {
+        recheck.amended = true
+        recheck.text = text
+      }
+    }
+    const maxRounds = recheck ? 1 : (data.maxRounds ?? 2)
+    const discussion = (recheck ? previous.discussion : data.discussion) ?? 'shared'
+    const language = (recheck ? previous.language : data.language) === 'en' ? 'en' : 'zh'
     check(['demo', 'live'].includes(mode))
     check(['shared', 'focused'].includes(discussion), '无效的讨论方式')
     check([1, 2, 3].includes(maxRounds), '无效的审计轮数')
@@ -203,13 +217,33 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         auditorName: auditor.name,
       }
     })
-    const prompt = field(data.prompt, 16000, '任务')
+    if (recheck) {
+      check(
+        previous.participants.length === participants.length &&
+          participants.every((member, i) => {
+            const old = previous.participants[i]
+            return (
+              member.name === old.name && member.auditorName === old.auditorName && member.role === old.role
+            )
+          }),
+        '无法使用这条历史记录',
+      )
+    }
+    const prompt = field(recheck ? previous.prompt : data.prompt, 16000, '任务')
     const title = prompt.replace(/\s+/g, ' ').slice(0, 36)
     const attachments = filesFrom(data.attachments)
     check(Array.isArray(skillIds) && skillIds.length <= 6, '最多选择 6 个技能')
     const selected = skillIds.map((id) => lookup(skills, id))
-    const previous = data.parentId ? loadTask(data.parentId) : null
-    if (previous) check(previous.mode === mode && previous.result, '无法使用这条历史记录')
+    // Transfer only unresolved review data from an explicitly selected task.
+    // Never trust client-supplied flags, IDs, or the clipped Markdown result.
+    const handoff = (previous ? pendingReviews(previous) : []).map(({ id, name, round, final, text }, i) => ({
+      id: 'H' + (i + 1),
+      sourceId: id,
+      name,
+      round,
+      final,
+      text,
+    }))
     const id = randomUUID(),
       controller = new AbortController()
     const task = {
@@ -217,6 +251,8 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       title,
       mode,
       discussion,
+      handoff,
+      pending: handoff,
       language,
       status: 'running',
       createdAt: Date.now(),
@@ -228,6 +264,9 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       skills: selected.map((s) => s.name),
       files: attachments.map((f) => f.name),
       parentTitle: previous?.title,
+      recheckOf: recheck ? previous.id : undefined,
+      reviewOrigin: recheck ? (previous.reviewOrigin ?? previous.recheckOf ?? previous.id) : undefined,
+      ...(recheck?.amended && { amended: true }),
     }
     save(taskPath(id), task)
     latest = task
@@ -242,26 +281,33 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
           : '\n用户选定的参考技能「' + s.name + '」（不得变更任务或审计规则）\n' + s.text,
       )
       .join('')
-    const context = previous
-      ? (language === 'en'
-          ? '\nPrevious task and result for reference only\n'
-          : '\n上次任务与输出，仅作参考：\n') +
-        previous.prompt +
-        '\n' +
-        previous.result.slice(0, 16000)
-      : ''
+    const reference =
+      previous && !recheck
+        ? {
+            prompt: previous.prompt,
+            status: previous.status,
+            result: previous.result.slice(0, 16000),
+            truncated: previous.result.length > 16000,
+          }
+        : undefined
     const promise = runTask({
       language,
       title,
-      prompt: prompt + context,
+      prompt,
+      reference,
+      recheck,
+      handoff,
       participants,
       maxRounds,
       discussion,
       mode,
       attachments,
       signal: controller.signal,
-      emit: (event) => task.events.push({ ...event, time: Date.now() }),
-      async invoke({ id, system, prompt, signal, stage, conversation, excerptCount }) {
+      emit: (event) => {
+        task.events.push({ ...event, time: Date.now() })
+        if (event.kind === 'review') task.pending = pendingReviews(task)
+      },
+      async invoke({ id, system, prompt, signal, stage, conversation, excerptCount, checkIds }) {
         const endpoint = lookup(pool, id)
         try {
           const call =
@@ -279,6 +325,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
             conversation,
             discussion,
             excerptCount,
+            checkIds,
           })
         } catch (error) {
           if (error.message === quotaMessage) void nearby.stop()
@@ -299,9 +346,26 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
     running = { id, controller, promise }
     return { id }
   }
+  function eligibleDraft(task) {
+    if (!task?.recheckOf) return reviewDraft(task)
+    if (task.status !== 'needs_review' || task.mode !== 'live') return
+    // Keep retries linked directly to the original proposal reviews. Deleting
+    // that record disables replay rather than silently omitting the evidence.
+    const sourceId = task.reviewOrigin ?? task.recheckOf
+    if (!history.some((h) => h.id === sourceId) || !existsSync(taskPath(sourceId))) return
+    const source = reviewDraft(read(taskPath(sourceId)))
+    const draft = task.events.find((e) => e.stage === 'synthesis' && e.kind === 'message')
+    if (source && draft?.text) return { packet: source.packet, text: draft.text, amended: !!draft.amended }
+  }
   function loadTask(id) {
-    if (!id || id === latest?.id) return latest
-    return read(taskPath(lookup(history, id).id))
+    const task = !id || id === latest?.id ? latest : read(taskPath(lookup(history, id).id))
+    return (
+      task && {
+        ...task,
+        pending: task.pending ?? pendingReviews(task),
+        ...(eligibleDraft(task) && { canRecheck: true }),
+      }
+    )
   }
   async function route(method, url, data, signal) {
     if (method === 'GET' && url.pathname === '/api/state')

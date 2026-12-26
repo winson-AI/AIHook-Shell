@@ -155,6 +155,9 @@ test('scanned models use local chat only, support image input and request struct
   assert.deepEqual(chat.format.properties.quote, { type: 'integer', enum: [1, 2, 3] })
   await discovery.invoke({ model: found.name }, { ...options, discussion: 'focused', excerptCount: 2 })
   assert.deepEqual(chat.format.properties.evidence, { type: 'integer', enum: [1, 2] })
+  await discovery.invoke({ model: found.name }, { ...options, checkIds: ['H1', 'H2'] })
+  assert.ok(chat.format.required.includes('checked'))
+  assert.deepEqual(chat.format.properties.checked.items.enum, ['H1', 'H2'])
   await discovery.invoke({ model: found.name }, { ...options, stage: 'debate', discussion: 'shared' })
   assert.equal(chat.format, undefined)
   tag = { ...found, remote_host: 'not-local' }

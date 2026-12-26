@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -27,11 +27,12 @@ async function fakeCommands(t) {
     process.env = previous
     await rm(dir, { recursive: true, force: true })
   })
+  // A packaged runtime can live in a folder containing spaces. A shebang
+  // cannot quote the interpreter path. Resolve only our test runtime via PATH.
+  await symlink(process.execPath, join(dir, 'node'))
   for (const name of ['codex', 'gemini', 'claude']) {
     const source =
-      '#!' +
-      process.execPath +
-      '\n' +
+      '#!/usr/bin/env node\n' +
       String.raw`
       const fs = require('node:fs')
       const name = require('node:path').basename(process.argv[1])
@@ -47,6 +48,9 @@ async function fakeCommands(t) {
       } else if (input.includes('bad-exit')) {
         console.error('private diagnostic')
         process.exit(1)
+      } else if (input.includes('session-expired')) {
+        console.log(JSON.stringify({is_error:true,result:'Failed to authenticate: this login reached its time limit and cannot be renewed. private diagnostic'}))
+        process.exitCode = 1
       } else if (input.includes('bad-json')) {
         console.log('{"error":"private diagnostic","response":"do not use"}')
       } else if (input.includes('billing-stderr')) {
@@ -59,6 +63,10 @@ async function fakeCommands(t) {
       } else if (input.includes('billing-claude')) {
         console.log('{"is_error":true,"result":"账户余额不足，请充值。"}')
         process.exitCode = 1
+      } else if (input.includes('billing-limit')) {
+        console.log(JSON.stringify({is_error:true,result:"You've hit your limit · resets tomorrow"}))
+      } else if (input.includes('billing-zero')) {
+        console.error('Warning: Remaining token balance: 0')
       } else if (input.includes('billing-direct')) {
         console.log("You’re out of tokens.")
       } else if (input.includes('token-discussion')) {
@@ -129,6 +137,8 @@ cliTest(
       ['codex', 'billing-stderr'],
       ['gemini', 'billing-structured'],
       ['claude', 'billing-claude'],
+      ['claude', 'billing-limit'],
+      ['gemini', 'billing-zero'],
       ['codex', 'billing-direct'],
     ]) {
       await assert.rejects(invokeCli(endpoint(model), { prompt }), {
@@ -182,6 +192,10 @@ cliTest('invalid programs, input limits, child errors and sensitive output are r
   await assert.rejects(invokeCli(endpoint('codex'), { prompt: 'a'.repeat(1024 * 1024) }), /输入超过/)
   await assert.rejects(invokeCli(endpoint('codex'), { prompt: 'large-output' }), /输出超过/)
   await assert.rejects(invokeCli(endpoint('codex'), { prompt: 'echo-key' }), /凭据/)
+  await assert.rejects(
+    invokeCli(endpoint('claude'), { prompt: 'session-expired' }),
+    (e) => e.message.includes('claude auth login') && !e.message.includes('private'),
+  )
   for (const [model, prompt] of [
     ['claude', 'bad-exit'],
     ['gemini', 'bad-json'],

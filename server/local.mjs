@@ -388,7 +388,7 @@ export function createDiscovery({ request = ollama, inspect = inspectCli, deskto
   }
   async function invoke(
     { model },
-    { system, prompt, signal, attachments = [], stage, discussion, excerptCount },
+    { system, prompt, signal, attachments = [], stage, discussion, excerptCount, checkIds },
   ) {
     const models = localModels(await request('tags', signal))
     if (!models.some((m) => m.name === model && m.digest === verified.get(model)?.digest))
@@ -406,12 +406,25 @@ export function createDiscovery({ request = ollama, inspect = inspectCli, deskto
           verdict: { type: 'string', enum: ['pass', 'revise'] },
           evidence: quote,
           feedback: { type: 'string' },
+          ...(checkIds?.length && {
+            checked: { type: 'array', items: { type: 'string', enum: checkIds }, maxItems: checkIds.length },
+          }),
         }
       : {
           quote,
           decision: { type: 'string', enum: ['accept', 'adapt', 'challenge'] },
           reason: { type: 'string' },
-          proposal: { type: 'string' },
+          proposal: {
+            anyOf: [
+              { type: 'string' },
+              {
+                type: 'object',
+                properties: { from: { type: 'string', enum: ['peer'] } },
+                required: ['from'],
+                additionalProperties: false,
+              },
+            ],
+          },
         }
     const data = await request('chat', signal, {
       model,

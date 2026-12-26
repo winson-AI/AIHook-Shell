@@ -95,6 +95,7 @@ const panels = () =>
     activity: [Bolt, tr('协作记录', 'Activity log')],
     mic: [Mic, tr('语音输入', 'Voice input')],
     confirm: [Radio, tr('确认实时协作', 'Confirm live task')],
+    recheck: [ShieldCheck, tr('确认复核', 'Confirm draft review')],
   }) as const
 export function Modal({
   view,

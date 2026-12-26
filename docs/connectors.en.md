@@ -35,7 +35,7 @@ Media support depends on the model and the upload limits in the workbench.
 
 ## Focused discussion and review
 
-The source build lets you choose a discussion mode in **Team**. A team can mix CLI, model API, local Ollama and A2A connections.
+In v0.6.0, choose a discussion mode in **Team**. A team can mix CLI, model API, local Ollama and A2A connections.
 
 | Mode | When to use it | Proposals sent to each member during discussion |
 | --- | --- | --- |
@@ -52,6 +52,20 @@ With three members, A responds to B, B to C and C to A. If another round is need
 
 Run `node --test server/engine.test.mjs server/cli.test.mjs server/interop.test.mjs server/gateway.test.mjs` to check routing, reviews and transports. These tests use temporary CLI substitutes and loopback services. Verify interoperability with your own providers separately.
 
+### Carry open issues into a new task
+
+1. Open a live task with a result in **History** and enter the next task. On the confirmation screen, select **Include the current task and result as context**. This option is off by default. Expand **Open issues** and check the recipients. The current team and reviewers will receive the previous task, up to 16,000 characters of its result and a separate list of open issues. Even if the result is cut short, the list comes from the full review record.
+2. AIHook assigns IDs such as `H1` and `H2` to the carried items. Each entry retains the original member under review, round, review stage and feedback. AIHook reconstructs the list from review events. An agent writing “resolved” in a proposal cannot clear an item.
+3. Every final reviewer must check the same merged draft, explain how each issue was resolved or why it no longer applies, and return all required IDs. Missing, duplicate or incorrect IDs trigger revision. Even if the team changes, the carried list stays open until all final reviewers approve. Check **Carried over**, **Checked** and **Open issues** in **Audit** or export the review log.
+
+### Repeat only the final review
+
+A text-only live task qualifies when it used no attachments or skills, its proposals passed review and the merged draft failed final review. Keep the original task and its complete proposal, response and review history. If there is no merged draft or the record is incomplete, carry the issues into a new task instead.
+
+1. Open **Audit → Review original draft**. Choose **Confirm and review** to keep the text unchanged. To make changes, choose **Edit before review**, edit the text and select **Confirm and review revision**.
+2. Before confirming, verify each recipient. AIHook matches current connections by the names of the original members and reviewers. Add any missing connections under the same names. A matching name can point to a different account. Check the service URL and model or the active login for a local CLI.
+3. Each reviewer receives the original task, draft under review, relevant proposals, replies, review history and open issues. AIHook makes up to one review call per member under review. Charges may apply. The review creates a separate record and leaves the original unchanged. Remaining objections keep the new record in **Needs review**.
+
 ## A2A agents
 
 Enter the JSON-RPC endpoint for the version your agent supports. An Agent Card URL points to a description and cannot receive tasks.
@@ -63,7 +77,7 @@ Enter the JSON-RPC endpoint for the version your agent supports. An Agent Card U
 
 Each round starts a new message. The gateway reads a direct reply or a completed task's text artifacts, falling back to the completion status message. A task that failed, was canceled or is waiting for input or authentication cannot count as complete.
 
-Within one run the source build reuses the server's [`contextId`](https://a2a-protocol.org/latest/topics/life-of-a-task/) if provided. Without it, requests are stateless. Each author has a separate conversation from their reviewer. A reviewer checking two members gets a distinct context for each. The workbench keeps remote context IDs out of task history and starts fresh for each new run. Remote retention depends on the service.
+Within one run, v0.6.0 reuses the server's [`contextId`](https://a2a-protocol.org/latest/topics/life-of-a-task/) if provided. Without it, requests are stateless. Each author has a separate conversation from their reviewer. A reviewer checking two members gets a distinct context for each. The workbench keeps remote context IDs out of task history and starts fresh for each new run. Remote retention depends on the service.
 
 The workbench stops the run if a conversation changes ID or the same connection assigns one ID to different roles. If you see “Invalid or mismatched A2A conversation ID”, check that the service gives each new conversation a distinct ID and preserves it on follow-up messages.
 
