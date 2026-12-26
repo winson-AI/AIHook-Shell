@@ -157,6 +157,7 @@ test('bad JSON, invalid verdicts, ungrounded quotes, and empty explanations cann
     const result = await done
     assert.equal(result.status, 'needs_review')
     assert.match(result.result, /重新核验/)
+    assert.ok(events.filter((e) => e.verdict === 'revise').every((e) => e.replyError))
     assert.equal(events.at(-1).round, 3)
     assert.equal(calls.filter((c) => c.stage === 'synthesis').length, 0)
     assert.equal(calls.filter((c) => c.stage === 'revise').length, 2)
@@ -180,6 +181,7 @@ test('preflight rejects invalid assignments, unknown modes and unbounded rounds 
     { participants: [participants[0], participants[0]] },
     { participants: [participants[0], { ...participants[1], auditorId: 'agent-1' }] },
     { mode: 'typo' },
+    { discussion: 'unsupported' },
     { maxRounds: 4 },
     { maxRounds: 0 },
   ]) {
@@ -253,4 +255,203 @@ test('English live instructions keep the audit contract and preserve the user pr
   assert.equal((await done).status, 'completed')
   assert.ok(calls.every((c) => c.task.prompt === prompt && c.system.includes('English')))
   assert.match(calls.find((c) => c.stage === 'audit').system, /exact contiguous quote/)
+})
+
+function peerReply(c, fields = {}) {
+  return JSON.stringify({
+    quote: c.peer.text,
+    decision: 'challenge',
+    reason: 'The schedule lacks a deadline for verification.',
+    proposal: 'Verify the delivery date before accepting the release. ' + c.id + '/' + c.round,
+    ...fields,
+  })
+}
+
+test('focused rounds rotate peers and deliver incoming objections to the right member and reviewer', async () => {
+  const { calls, events, done } = live(
+    (c) => {
+      if (c.stage === 'debate') {
+        assert.equal(c.proposals, undefined)
+        assert.equal(c.reviews, undefined)
+        assert.equal(c.own.id, c.member.id)
+        return '```json\n' + peerReply(c, { replyTo: 'forged', peerId: 'forged' }) + '\n```'
+      }
+      if (c.stage === 'audit' && !c.final && c.round === 1 && c.member.id === 'agent-0')
+        return JSON.stringify(review(c.candidate, 'revise'))
+    },
+    { discussion: 'focused', participants: participants.slice(0, 4), language: 'en' },
+  )
+  assert.equal((await done).status, 'completed')
+  const byId = new Map(events.filter((e) => e.messageId).map((e) => [e.messageId, e]))
+  for (const round of [1, 2]) {
+    const debates = calls.filter((c) => c.stage === 'debate' && c.round === round)
+    assert.equal(new Set(debates.map((c) => c.peer.id)).size, 4)
+    for (const c of debates) {
+      const index = participants.findIndex((p) => p.id === c.member.id)
+      assert.equal(c.peer.id, participants[(index + round) % 4].id)
+      assert.equal(c.incoming?.id, round === 1 ? undefined : participants[(index + 3) % 4].id)
+      const sent = events.find((e) => e.stage === 'debate' && e.agentId === c.id && e.round === round)
+      assert.equal(sent.replyTo, c.peer.messageId)
+      assert.equal(sent.previousId, c.own.messageId)
+      if (round === 2 && c.id === 'agent-0') assert.equal(byId.get(sent.previousId).stage, 'revise')
+      assert.equal(byId.get(sent.replyTo).text, sent.reply.quote)
+      const audit = calls.find((a) => a.stage === 'audit' && a.member.id === c.id && a.round === round)
+      assert.deepEqual(audit.peer, c.peer)
+      assert.deepEqual(audit.reply, sent.reply)
+      assert.equal(audit.incoming.decision, 'challenge')
+      assert.equal(audit.incoming.id, participants[(index + 4 - round) % 4].id)
+      assert.equal(audit.incoming.quote, c.own.text)
+    }
+  }
+  const revision = events.find((e) => e.stage === 'revise' && e.kind === 'message')
+  assert.equal(byId.get(revision.replyTo).verdict, 'revise')
+  assert.equal(calls.find((c) => c.stage === 'revise').incoming.id, 'agent-3')
+  assert.ok(
+    calls.find((c) => c.stage === 'synthesis').proposals.every((p) => p.reply && p.peerId !== 'forged'),
+  )
+})
+
+test('unverifiable replies cannot be approved, misattributed to a reviewer or routed as feedback', async () => {
+  for (const bad of [
+    'plain text',
+    { quote: 'not in peer' },
+    { quote: '行程' },
+    { decision: 'pass' },
+    { proposal: null },
+    { reason: 'OK' },
+  ]) {
+    const { calls, events, done } = live(
+      (c) => {
+        if (c.stage === 'debate')
+          return c.id === 'agent-1' ? peerReply(c) : typeof bad === 'string' ? bad : peerReply(c, bad)
+      },
+      { discussion: 'focused', maxRounds: 1 },
+    )
+    const result = await done
+    assert.equal(result.status, 'needs_review')
+    assert.match(result.result, /定向回复无效/)
+    assert.ok(!calls.some((c) => c.stage === 'synthesis' || c.id === 'reviewer-0'))
+    assert.equal(calls.find((c) => c.stage === 'audit').incoming, undefined)
+    const [proposal, check] = events.filter((e) => e.replyError)
+    assert.equal(proposal.reply, undefined)
+    assert.equal(check.replyTo, proposal.messageId)
+    assert.equal(check.verdict, 'revise')
+  }
+})
+
+test('only an exact standalone copy of the proposal may be removed from an oversized reason', async () => {
+  const proposal = 'Preserve and confirm each unresolved issue before the next handoff. '.repeat(10).trim()
+  const before = 'The handoff needs explicit owner confirmation.'
+  const after = 'This prevents silent loss of outstanding issues.'
+  for (const [reason, valid] of [
+    [[before, proposal, after].join('\n\n'), true],
+    [[before, proposal + '!', after].join('\n\n'), false],
+    [[before, proposal, after].join(' '), false],
+    [proposal, false],
+    ['x'.repeat(601), false],
+  ]) {
+    const { calls, events, done } = live(
+      (c) => {
+        if (c.stage === 'debate') return peerReply(c, { reason, proposal })
+      },
+      { discussion: 'focused', maxRounds: 1 },
+    )
+    assert.equal((await done).status, valid ? 'completed' : 'needs_review')
+    const reply = events.find((e) => e.stage === 'debate' && e.kind === 'message')
+    if (valid) {
+      assert.equal(reply.text, proposal)
+      assert.equal(reply.reply.reason, before + '\n\n' + after)
+      assert.deepEqual(calls.find((c) => c.stage === 'audit').reply, reply.reply)
+    } else {
+      assert.ok(reply.replyError)
+      assert.ok(!calls.some((c) => c.stage === 'audit'))
+    }
+  }
+})
+
+test('the last rejected final survives an intervening member rejection and is rechecked before approval', async () => {
+  for (const maxRounds of [2, 3]) {
+    const { calls, done } = live(
+      (c) => {
+        if (c.stage !== 'audit') return
+        if (c.final && c.round === 1 && c.member.id === 'agent-1')
+          return JSON.stringify({
+            ...review(c.candidate, 'revise'),
+            feedback: 'Missing release owner and date.',
+          })
+        if (!c.final && c.round === 2 && c.member.id === 'agent-0')
+          return JSON.stringify({
+            ...review(c.candidate, 'revise'),
+            feedback: 'Missing a testable acceptance condition.',
+          })
+      },
+      { maxRounds },
+    )
+    const result = await done
+    if (maxRounds === 2) {
+      assert.equal(result.status, 'needs_review')
+      assert.match(result.result, /Missing release owner/)
+      assert.match(result.result, /Missing a testable/)
+      continue
+    }
+    assert.equal(result.status, 'completed')
+    const retry = calls.filter((c) => c.round === 3 && (c.stage === 'synthesis' || c.final))
+    assert.equal(retry.length, 3)
+    for (const call of retry) {
+      assert.match(call.previousFinal.draft, /synthesis\/1/)
+      assert.equal(call.previousFinal.blockers.length, 1)
+      assert.match(call.previousFinal.blockers[0].text, /Missing release owner/)
+    }
+  }
+})
+
+test('focused offline demos work for two to six members in either language without external calls', async () => {
+  for (const language of ['zh', 'en']) {
+    for (const n of [2, 3, 4, 5, 6]) {
+      const events = []
+      const result = await runTask({
+        mode: 'demo',
+        instantDemo: true,
+        discussion: 'focused',
+        language,
+        participants: participants.slice(0, n),
+        prompt: 'Travel',
+        emit: (e) => events.push(e),
+        invoke: () => assert.fail('unexpected model call'),
+      })
+      assert.equal(result.status, 'completed')
+      assert.equal(events.filter((e) => e.reply).length, 2 * n)
+      assert.equal(events.filter((e) => e.final).length, n)
+      assert.ok(!events.some((e) => e.replyError))
+    }
+  }
+})
+
+test('numbered excerpts recover exact spaces and untrusted or out-of-range references never pass', async () => {
+  const source = 'The user has 10\u202fseconds to undo.\nKeep the entry on this device.'
+  for (const invalid of ['none', 'peer', 'audit']) {
+    const { calls, events, done } = live(
+      (c) => {
+        if (c.stage === 'brainstorm') return source
+        if (c.stage === 'debate') {
+          assert.equal(c.excerpts[1], source.split('\n')[0])
+          return peerReply(c, { quote: invalid === 'peer' ? 99 : 1, excerpts: { 99: 'invented' } })
+        }
+        if (c.stage === 'audit') {
+          assert.ok(c.candidate.includes(c.excerpts[1]))
+          return JSON.stringify({ ...review(c.candidate), evidence: invalid === 'audit' ? 0 : 1 })
+        }
+      },
+      { discussion: 'focused', maxRounds: 1 },
+    )
+    const result = await done
+    if (invalid === 'none') {
+      assert.equal(result.status, 'completed')
+      assert.equal(events.find((e) => e.reply).reply.quote, 'The user has 10\u202fseconds to undo.')
+      assert.equal(calls.length, 9)
+    } else {
+      assert.equal(result.status, 'needs_review')
+      assert.ok(!calls.some((c) => c.stage === 'synthesis'))
+    }
+  }
 })

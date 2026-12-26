@@ -145,6 +145,18 @@ test('scanned models use local chat only, support image input and request struct
   assert.equal(chat.think, false)
   assert.deepEqual(chat.messages[1].images, ['AQ=='])
   assert.deepEqual(chat.format.required, ['verdict', 'evidence', 'feedback'])
+  await discovery.invoke({ model: found.name }, { ...options, stage: 'debate', discussion: 'focused' })
+  assert.deepEqual(chat.format.required, ['quote', 'decision', 'reason', 'proposal'])
+  assert.deepEqual(chat.format.properties.decision.enum, ['accept', 'adapt', 'challenge'])
+  await discovery.invoke(
+    { model: found.name },
+    { ...options, stage: 'debate', discussion: 'focused', excerptCount: 3 },
+  )
+  assert.deepEqual(chat.format.properties.quote, { type: 'integer', enum: [1, 2, 3] })
+  await discovery.invoke({ model: found.name }, { ...options, discussion: 'focused', excerptCount: 2 })
+  assert.deepEqual(chat.format.properties.evidence, { type: 'integer', enum: [1, 2] })
+  await discovery.invoke({ model: found.name }, { ...options, stage: 'debate', discussion: 'shared' })
+  assert.equal(chat.format, undefined)
   tag = { ...found, remote_host: 'not-local' }
   await assert.rejects(discovery.invoke({ model: found.name }, options), /变更/)
 })

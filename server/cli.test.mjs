@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
 import { invokeCli, probeCli } from './cli.mjs'
+import { runTask } from './engine.mjs'
 
 const cliTest = process.platform === 'win32' ? test.skip : test
 const endpoint = (model) => ({ kind: 'cli', model })
@@ -62,6 +63,19 @@ async function fakeCommands(t) {
         console.log("You’re out of tokens.")
       } else if (input.includes('token-discussion')) {
         console.log('在 UI 中展示“余额不足”和 insufficient_quota，并解释 out of tokens。')
+      } else if (input.includes('cross-cli-fixture')) {
+        const turn = JSON.parse(input.split('\n\n').at(-1))
+        const {stage, member, peer, candidate} = turn
+        if (name !== (stage === 'audit' ? member.auditorId : member.id)) process.exit(1)
+        const text = stage === 'brainstorm' ? 'Proposal from ' + name :
+          stage === 'debate' ? JSON.stringify({
+            decision: 'accept', quote: peer.text, reason: 'This adds a reproducible verification step.',
+            proposal: name + ' addressed ' + peer.name,
+          }) :
+          stage === 'audit' ? JSON.stringify({
+            verdict:'pass', evidence: candidate.slice(0, 12), feedback:'The scope includes a verification step.',
+          }) : turn.proposals.map(p => p.text).join(', ')
+        console.log(name === 'codex' ? text : JSON.stringify({[name === 'claude' ? 'result' : 'response']:text}))
       } else if (input.includes('spawn-worker')) {
         const worker = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(()=>{}, 8000)'], { stdio: 'inherit' })
         fs.writeFileSync(process.env.HOME + '/started', process.cwd())
@@ -85,6 +99,25 @@ async function fakeCommands(t) {
 cliTest('version check only reports runnable commands', async (t) => {
   await fakeCommands(t)
   assert.deepEqual(await probeCli(), { codex: true, claude: false, gemini: true })
+})
+
+cliTest('three CLI output formats take turns on the same focused task via stdin', async (t) => {
+  await fakeCommands(t)
+  const names = ['codex', 'claude', 'gemini']
+  const events = []
+  const result = await runTask({
+    prompt: 'cross-cli-fixture',
+    mode: 'live',
+    discussion: 'focused',
+    maxRounds: 1,
+    participants: names.map((id, i) => ({ id, name: id, auditorId: names[(i + 2) % 3] })),
+    invoke: (call) => invokeCli(endpoint(call.id), call),
+    emit: (event) => events.push(event),
+  })
+  assert.equal(result.status, 'completed')
+  assert.equal(result.result, 'codex addressed claude, claude addressed gemini, gemini addressed codex')
+  assert.equal(events.filter((e) => e.reply).length, 3)
+  assert.equal(events.filter((e) => e.final && e.verdict === 'pass').length, 3)
 })
 
 cliTest(

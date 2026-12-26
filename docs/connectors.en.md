@@ -33,6 +33,25 @@ Media support depends on the model and the upload limits in the workbench.
 - A2A receives text only. A connection without support for an attachment format may receive just its name and type. Include a transcript or description when reviewers need to check the media.
 - Model connections return text only. The gateway ignores function calls, requests to execute code and generated media in model responses.
 
+## Focused discussion and review
+
+The source build lets you choose a discussion mode in **Team**. A team can mix CLI, model API, local Ollama and A2A connections.
+
+| Mode | When to use it | Proposals sent to each member during discussion |
+| --- | --- | --- |
+| Open discussion (default) | Compare the full set and let each member choose what to address | All current proposals |
+| Focused discussion | Assign one respondent to every proposal and trace their decision | The member's own proposal and one assigned peer's proposal |
+
+With three members, A responds to B, B to C and C to A. If another round is needed, A responds to C, B to A and C to B. Two members always respond to each other. Assignments use the same snapshot for everyone, regardless of response order.
+
+1. Each member quotes their peer, explains why they accept, adapt or challenge the idea and supplies a complete revision. A model can also select a numbered excerpt. The workbench retrieves the original passage and verifies it against the assigned source. Reviewers still need to judge whether the response makes sense.
+2. Invalid replies trigger a **Local check** requesting revision. Reviewers and the lead see the relevant replies. Each author receives incoming feedback if another round runs. Focused discussion routes proposals by round. It is not a private channel. Several participants may see the task, files, skills, merged draft and reviews.
+3. Open a reply in **Activity** to inspect its sources and follow-up. **Audit** shows how many final reviewers approved the current draft. After a rejection, the next merge and final review include the previous draft and its blockers. A task with unresolved issues ends in **Needs review**. The audit export includes proposals, quotes and revisions. Check its contents before sharing.
+
+**Design references** include cross-CLI threads in [Agent Relay](https://github.com/AgentWorkforce/relay#messaging), linked replies in [Agent Mail](https://github.com/Dicklesworthstone/mcp_agent_mail_rust) and context handoffs in [PAL's clink](https://github.com/BeehiveInnovations/pal-mcp-server/blob/main/docs/tools/clink.md). AIHook links messages in the local task record and keeps the existing call limit. No additional service is required.
+
+Run `node --test server/engine.test.mjs server/cli.test.mjs server/interop.test.mjs server/gateway.test.mjs` to check routing, reviews and transports. These tests use temporary CLI substitutes and loopback services. Verify interoperability with your own providers separately.
+
 ## A2A agents
 
 Enter the JSON-RPC endpoint for the version your agent supports. An Agent Card URL points to a description and cannot receive tasks.
@@ -44,7 +63,11 @@ Enter the JSON-RPC endpoint for the version your agent supports. An Agent Card U
 
 Each round starts a new message. The gateway reads a direct reply or a completed task's text artifacts, falling back to the completion status message. A task that failed, was canceled or is waiting for input or authentication cannot count as complete.
 
-This version omits Agent Card discovery, tenant parameters, context reuse, push subscriptions and remote cancellation. Check the previous task on the remote service before changing versions and resubmitting.
+Within one run the source build reuses the server's [`contextId`](https://a2a-protocol.org/latest/topics/life-of-a-task/) if provided. Without it, requests are stateless. Each author has a separate conversation from their reviewer. A reviewer checking two members gets a distinct context for each. The workbench keeps remote context IDs out of task history and starts fresh for each new run. Remote retention depends on the service.
+
+The workbench stops the run if a conversation changes ID or the same connection assigns one ID to different roles. If you see “Invalid or mismatched A2A conversation ID”, check that the service gives each new conversation a distinct ID and preserves it on follow-up messages.
+
+Agent Card discovery, tenant parameters, push subscriptions and remote cancellation are currently unavailable. Check the previous task on the remote service before changing versions and resubmitting.
 
 ## MCP tools
 

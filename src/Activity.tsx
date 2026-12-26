@@ -7,6 +7,7 @@ import {
   ArrowRight,
   Check,
   ChevronRight,
+  CornerDownRight,
   Copy,
   Download,
   FileText,
@@ -22,6 +23,7 @@ import {
 import { lazy, Suspense } from 'react'
 import { clock, download, stageNames, statuses, type Agent, type Task, type Log } from './model'
 import { Logo, tone, Wait } from './ui'
+import './threads.css'
 
 const RichText = lazy(() => import('./RichText'))
 export function Rich({ text }: { text: string }) {
@@ -31,22 +33,68 @@ export function Rich({ text }: { text: string }) {
     </Suspense>
   )
 }
+const speaker = (event: Log, member?: Agent) =>
+  event.kind !== 'review'
+    ? member?.name
+    : event.replyError
+      ? tr('本地校验', 'Local check')
+      : member?.auditorName
+
+const verdict = (event: Log) => (event.verdict === 'pass' ? tr('通过', 'Pass') : tr('需修订', 'Revise'))
+
+function stageLabel(event: Log) {
+  if (event.kind === 'feedback') return tr('外部反馈', 'Device feedback')
+  if (event.stage === 'debate' && (event.reply || event.replyError))
+    return tr('定向讨论', 'Focused discussion')
+  if (event.kind === 'review' && event.replyError) return tr('本地校验', 'Local check')
+  if (event.final) return tr('终审', 'Final review')
+  return stageNames()[event.stage]
+}
+
+function replyLabel(event: Log) {
+  if (event.replyError) return tr('回复未通过校验', 'Invalid reply')
+  if (event.stage === 'revise' && event.replyTo) return tr('回应审计', 'Addressing review')
+  if (event.reply) {
+    return {
+      accept: tr('采纳', 'Accept'),
+      adapt: tr('调整后采纳', 'Adapt'),
+      challenge: tr('提出异议', 'Challenge'),
+    }[event.reply.decision]
+  }
+  return ''
+}
+
+function describeEvent(task: Task, event: Log) {
+  const member = task.participants.find((m) => m.id === event.agentId)
+  const author = speaker(event, member)
+  return [
+    tr('第 ', 'Round ') + event.round + tr(' 轮', ''),
+    event.kind === 'review' && event.replyError ? '' : stageLabel(event),
+    event.kind === 'review' ? author + ' → ' + member?.name : author,
+    event.kind === 'review' ? verdict(event) : replyLabel(event),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
 function auditReport(task: Task) {
-  const rows = task.events
-    .filter((e) => e.kind === 'review')
-    .map((e) => {
-      const member = task.participants.find((m) => m.id === e.agentId)
-      return [
-        tr('## 第 ', '## Round ') +
-          e.round +
-          tr(' 轮 · ', ' · ') +
-          member?.name +
-          ' · ' +
-          (e.verdict === 'pass' ? tr('通过', 'Pass') : tr('需修订', 'Revise')),
-        tr('审计员 ', 'Reviewer ') + member?.auditorName + ' · ' + clock(e.time),
-        e.text,
-      ].join('\n\n')
-    })
+  // Number the actual messages once so all reviewers can refer to the same draft.
+  const linked = task.events.some((e) => e.replyTo)
+  const entries = task.events.filter((e) => e.kind === 'review' || (linked && e.kind === 'message'))
+  const rows = entries.map((e, index) => {
+    const source = e.replyTo ? entries.findIndex((item) => item.messageId === e.replyTo) : -1
+    const previous = e.previousId ? entries.findIndex((item) => item.messageId === e.previousId) : -1
+    return [
+      '## #' + (index + 1) + ' · ' + describeEvent(task, e) + ' · ' + clock(e.time),
+      previous >= 0 && tr('本人上一稿 #', 'Previous draft #') + (previous + 1),
+      source >= 0 && tr('原文 #', 'Source #') + (source + 1),
+      e.reply && !e.replyError && '> ' + e.reply.quote.replace(/\n/g, '\n> '),
+      e.reply && !e.replyError && tr('**理由** ', '**Reason** ') + e.reply.reason,
+      e.text,
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+  })
   return [
     '# ' + task.title + tr(' · 审计记录', ' · Audit log'),
     (task.mode === 'demo' ? tr('脚本演示', 'Scripted demo') : tr('实时协作', 'Live task')) +
@@ -82,24 +130,110 @@ export function CopyButton({ text }: { text: string }) {
     </button>
   )
 }
-export function EventItem({ member, event, detail }: { member?: Agent; event: Log; detail?: () => void }) {
+function ReplyEvidence({ event }: { event: Log }) {
+  if (!event.reply || event.replyError) return null
+  return (
+    <div className="reply-evidence">
+      <blockquote>{event.reply.quote}</blockquote>
+      <p>
+        <b>{tr('理由', 'Reason')}</b> {event.reply.reason}
+      </p>
+    </div>
+  )
+}
+
+function ThreadHistory({ task, event }: { task: Task; event: Log }) {
+  if (!event.messageId) return null
+  // Only follow recorded links in this task. During replay the future isn't visible yet.
+  const current = task.events.findIndex((e) => e.messageId === event.messageId)
+  if (current < 0) return null
+  const earlier: Log[] = []
+  const parents = new Set([event.replyTo, event.previousId])
+  for (let index = current - 1; index >= 0; index--) {
+    const item = task.events[index]
+    if (item.messageId && parents.has(item.messageId)) {
+      earlier.unshift(item)
+      // Include a peer's cited text without following that peer's entire history.
+      if (item.agentId === event.agentId) {
+        parents.add(item.replyTo)
+        parents.add(item.previousId)
+      }
+    }
+  }
+  const children = new Set([event.messageId])
+  const later = task.events.slice(current + 1).filter((item) => {
+    const direct = item.replyTo && children.has(item.replyTo)
+    const revision = item.previousId && children.has(item.previousId)
+    if (!direct && !revision) return false
+    if (item.messageId && item.agentId === event.agentId) children.add(item.messageId)
+    return true
+  })
+  if (!earlier.length && !later.length) return null
+  return (
+    <details className="reply-history">
+      <summary>
+        <ChevronRight />
+        {earlier.length && later.length
+          ? tr('查看原文与后续回应', 'View sources and replies')
+          : earlier.length
+            ? tr('查看原文', 'View sources')
+            : tr('查看后续回应', 'View replies')}
+        <span>{earlier.length + later.length}</span>
+      </summary>
+      {[...earlier, ...later].map((item) => (
+        <section key={item.messageId}>
+          <b>
+            {item.messageId === event.previousId && tr('本人上一稿 · ', 'Previous draft · ')}
+            {describeEvent(task, item)}
+          </b>
+          <ReplyEvidence event={item} />
+          <div className="reply-source">{item.text}</div>
+        </section>
+      ))}
+    </details>
+  )
+}
+
+export function EventItem({
+  member,
+  event,
+  detail,
+  task,
+}: {
+  member?: Agent
+  event: Log
+  detail?: () => void
+  task?: Task | null
+}) {
   const review = event.kind === 'review',
     feedback = event.kind === 'feedback',
     failed = review && event.verdict === 'revise'
-  const name = review ? member?.auditorName : member?.name
+  const name = speaker(event, member)
+  const source = event.replyTo && task?.events.find((item) => item.messageId === event.replyTo)
+  const target =
+    source &&
+    speaker(
+      source,
+      task?.participants.find((m) => m.id === source.agentId),
+    )
+  const label = !review && replyLabel(event)
   const [full, setFull] = useState(false)
   return (
     <article className={'event' + (detail ? ' clickable' : '')} style={tone(name || '')}>
       <div className="avatar">
-        {feedback ? <Smartphone size={18} /> : <Logo name={name || ''} size={33} tile />}
+        {feedback ? (
+          <Smartphone size={18} />
+        ) : review && event.replyError ? (
+          <ShieldAlert className="reply-warning" />
+        ) : (
+          <Logo name={name || ''} size={33} tile />
+        )}
       </div>
       <div className="event-content">
         <div className="event-title">
           <strong>{feedback ? tr('设备留言', 'Device note') : name}</strong>
           {review ? (
-            <small className={failed ? 'warn' : 'ok'}>
-              {failed ? tr('需修订', 'Revise') : tr('通过', 'Pass')}
-            </small>
+            <small className={failed ? 'warn' : 'ok'}>{verdict(event)}</small>
           ) : (
             !feedback && <small>{member?.role}</small>
           )}
@@ -108,9 +242,22 @@ export function EventItem({ member, event, detail }: { member?: Agent; event: Lo
         {review && (
           <div className="review-sub">
             {failed ? <ShieldAlert /> : <ShieldCheck />}
-            {tr('审计', 'Audit')} {member?.name} {tr('· 第', '· Round')} {event.round} {tr('轮', '')}
+            {event.final
+              ? tr('终审', 'Final review')
+              : event.replyError
+                ? tr('校验', 'Check')
+                : tr('审计', 'Audit')}{' '}
+            {member?.name} {tr('· 第', '· Round')} {event.round} {tr('轮', '')}
           </div>
         )}
+        {label && (
+          <div className="reply-label">
+            <CornerDownRight aria-hidden="true" />
+            {target && <span>{target}</span>}
+            <b className={event.replyError ? 'invalid' : event.reply?.decision}>{label}</b>
+          </div>
+        )}
+        {!detail && <ReplyEvidence event={event} />}
         {detail ? (
           <button className="event-link" onClick={detail}>
             {event.text.length > 160 ? event.text.slice(0, 160) + '…' : event.text}
@@ -123,6 +270,7 @@ export function EventItem({ member, event, detail }: { member?: Agent; event: Lo
             {full ? tr('收起', 'Show less') : tr('展开全文', 'Read more')}
           </button>
         )}
+        {!detail && task && <ThreadHistory task={task} event={event} />}
       </div>
     </article>
   )
@@ -156,6 +304,8 @@ export function ActivityPanel({
   const logs = task?.events || []
   const feed = logs.filter((e) => e.kind === 'message' || e.kind === 'feedback' || e.kind === 'review')
   const filtered = tab === 'audit' ? feed.filter((e) => e.kind === 'review') : feed
+  const currentRound = logs.findLast((e) => e.round > 0)?.round
+  const finalReviews = filtered.filter((e) => e.kind === 'review' && e.final && e.round === currentRound)
   const running = task?.status === 'running'
   const last = logs.findLast((e) => e.kind === 'status')
   const pane = useRef<HTMLDivElement>(null)
@@ -297,10 +447,15 @@ export function ActivityPanel({
                         {tr('次要求修订', 'requested changes')}
                       </b>
                       <p>
-                        {tr(
-                          '显示各轮审计与最终复核意见。',
-                          'Includes each review round and the final check.',
-                        )}
+                        {finalReviews.length
+                          ? tr('合并稿终审通过 ', 'Final reviews passed ') +
+                            finalReviews.filter((e) => e.verdict === 'pass').length +
+                            ' / ' +
+                            task.participants.length
+                          : tr(
+                              '显示各轮审计与最终复核意见。',
+                              'Includes each review round and the final check.',
+                            )}
                       </p>
                     </div>
                     {filtered.length > 0 && (
@@ -318,17 +473,17 @@ export function ActivityPanel({
                 <div className="timeline">
                   {filtered.map((e, index) => {
                     const prev = filtered[index - 1],
-                      label =
-                        e.kind === 'feedback' ? tr('外部反馈', 'Device feedback') : stageNames()[e.stage]
+                      label = stageLabel(e)
                     return (
                       <div className="timeline-row" key={index}>
-                        {(!prev || prev.stage !== e.stage || prev.round !== e.round) && (
+                        {(!prev || stageLabel(prev) !== label || prev.round !== e.round) && (
                           <div className="stage">
                             <span /> {e.round ? tr('第 ', 'Round ') + e.round + tr(' 轮 · ', ' · ') : ''}
                             {label}
                           </div>
                         )}
                         <EventItem
+                          task={task}
                           event={e}
                           member={task.participants.find((p) => p.id === e.agentId)}
                           detail={() => detail(e)}

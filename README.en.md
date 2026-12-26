@@ -81,6 +81,8 @@ Open **智能体 → 扫描本机智能体** (Agents → Scan local agents), the
 
 ## Run a task and review the result
 
+**Focused discussion is available in the source build.** Open **Team → Discussion**, select **Focused discussion** and expand **First-round assignments**. Click a reply in Activity to inspect the source, decision, review and revisions. Open discussion remains the default. [How it works](docs/connectors.en.md#focused-discussion-and-review) · [Run from source](#build-from-source-and-test). The v0.5.0 downloads use the earlier workflow.
+
 1. Select **配置实时团队** (Configure live team). Choose at least two connections, assign roles and pick a different connection to audit each member. Reviewers can be dedicated accounts. For a wider range of views, try different providers. The first member merges the proposals.
 2. Choose one to three review rounds. Describe your goal, constraints and acceptance criteria. Press Enter to submit or Shift+Enter for a new line. Check the recipients and call limit before confirming.
 3. Agents propose solutions independently and respond to their peers. Each reviewer must give a verdict, quote evidence and explain their decision. An invalid review triggers revision. Once all reviews pass, the team checks the merged draft again. An unresolved result remains a draft for review.

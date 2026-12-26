@@ -1366,6 +1366,31 @@ time {
   margin: 0;
   font-size: 11px;
 }
+.discussion-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+}
+.discussion-picker .choice b {
+  white-space: normal;
+  line-height: 1.4;
+}
+.discussion-picker .row {
+  align-items: stretch;
+}
+.discussion-picker summary {
+  cursor: pointer;
+  color: #cbbdff;
+  font-size: 13px;
+}
+.discussion-picker ul {
+  display: grid;
+  gap: 4px;
+  padding-left: 18px;
+  margin-top: 9px;
+  color: var(--muted);
+  font-size: 13px;
+}
 .member-table {
   display: grid;
   gap: 10px;

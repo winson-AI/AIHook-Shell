@@ -100,6 +100,7 @@ test('API rejects self-auditing before starting, and a cancelled demo never publ
   const invalid = structuredClone(task)
   invalid.participants[0].auditorId = invalid.participants[0].id
   await request('tasks', invalid, { denied: true })
+  await request('tasks', { ...task, discussion: 'unknown' }, { denied: true })
   assert.equal((await request('state')).task, null)
 
   const { id } = await request('tasks', task)

@@ -153,7 +153,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         .map((e) => {
           const member = latest.participants.find((p) => p.id === e.agentId)
           return {
-            agent: e.verdict ? member.auditorName : member?.name || 'AIHook',
+            agent: e.verdict ? (e.replyError ? 'AIHook' : member.auditorName) : member?.name || 'AIHook',
             text: stages[e.stage] + (e.verdict ? (e.verdict === 'pass' ? '通过' : '需修订') : ''),
           }
         })
@@ -183,8 +183,10 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
   function launch(data) {
     check(!running, '请先等待当前任务完成或停止')
     const { mode, participants: input, maxRounds = 2, skillIds = [] } = data
+    const { discussion = 'shared' } = data
     const language = data.language === 'en' ? 'en' : 'zh'
     check(['demo', 'live'].includes(mode))
+    check(['shared', 'focused'].includes(discussion), '无效的讨论方式')
     check([1, 2, 3].includes(maxRounds), '无效的审计轮数')
     check(Array.isArray(input) && input.length >= 2 && input.length <= 6, '团队需要 2 至 6 个智能体')
     check(new Set(input.map((a) => a.id)).size === input.length, '成员不可重复')
@@ -214,6 +216,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       id,
       title,
       mode,
+      discussion,
       language,
       status: 'running',
       createdAt: Date.now(),
@@ -253,11 +256,12 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       prompt: prompt + context,
       participants,
       maxRounds,
+      discussion,
       mode,
       attachments,
       signal: controller.signal,
       emit: (event) => task.events.push({ ...event, time: Date.now() }),
-      async invoke({ id, system, prompt, signal, stage }) {
+      async invoke({ id, system, prompt, signal, stage, conversation, excerptCount }) {
         const endpoint = lookup(pool, id)
         try {
           const call =
@@ -266,7 +270,16 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
               : endpoint.kind === 'cli'
                 ? (await import('./cli.mjs')).invokeCli
                 : invokeAgent
-          return await call(endpoint, { system: extra + '\n' + system, prompt, attachments, signal, stage })
+          return await call(endpoint, {
+            system: extra + '\n' + system,
+            prompt,
+            attachments,
+            signal,
+            stage,
+            conversation,
+            discussion,
+            excerptCount,
+          })
         } catch (error) {
           if (error.message === quotaMessage) void nearby.stop()
           throw Error(endpoint.name + ' · ' + error.message)

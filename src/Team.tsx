@@ -1,23 +1,26 @@
 import { tr } from './i18n'
 import { useState } from 'react'
 import { Check, ChevronRight, CirclePlus, Link2, Radio, ShieldCheck, Users } from 'lucide-react'
-import { type Agent, type Mode, roles, teamFor } from './model'
+import { type Agent, type Discussion, type Mode, roles, teamFor } from './model'
 import { Logo, Tick } from './ui'
 type Member = { id: string; name: string }
 export function TeamPanel({
   pool,
   team,
+  discussion,
   save,
   mode,
   connect,
 }: {
   pool: Member[]
   team: Agent[]
-  save: (t: Agent[]) => void
+  discussion: Discussion
+  save: (t: Agent[], strategy: Discussion) => void
   mode: Mode
   connect: () => void
 }) {
   const [members, setMembers] = useState(team)
+  const [strategy, setStrategy] = useState(discussion)
   const toggle = (user: Member) => {
     const remaining = members.filter((m) => m.id !== user.id)
     const updated = remaining.length === members.length ? [...remaining, user] : remaining
@@ -70,6 +73,49 @@ export function TeamPanel({
       </div>
       {members.length >= 2 && (
         <>
+          <div className="discussion-picker">
+            <h3>{tr('讨论方式', 'Discussion')}</h3>
+            <div className="row" role="group" aria-label={tr('讨论方式', 'Discussion')}>
+              {(['shared', 'focused'] as const).map((key) => (
+                <button
+                  key={key}
+                  aria-pressed={strategy === key}
+                  className={'choice flex ' + (strategy === key ? 'on' : '')}
+                  onClick={() => setStrategy(key)}
+                >
+                  <b>
+                    {key === 'shared'
+                      ? tr('全员讨论', 'Open discussion')
+                      : tr('定向讨论', 'Focused discussion')}
+                  </b>
+                  <Tick on={strategy === key} />
+                </button>
+              ))}
+            </div>
+            <p className="muted">
+              {strategy === 'shared'
+                ? tr(
+                    '每位成员阅读全部提案，自选同伴回应。',
+                    'Each member reads all proposals and chooses which ideas to address.',
+                  )
+                : tr(
+                    '每轮回应一位同伴，逐字引用对方提案，说明采纳、调整或质疑的理由。引用无效需修订。',
+                    'Each member quotes one assigned peer per round and explains why they accept, adapt or challenge the idea. Invalid quotes require revision.',
+                  )}
+            </p>
+            {strategy === 'focused' && (
+              <details>
+                <summary>{tr('首轮回应安排', 'First-round assignments')}</summary>
+                <ul>
+                  {members.map((m, i) => (
+                    <li key={m.id}>
+                      {m.name} {tr('回应', 'responds to')} <b>{members[(i + 1) % members.length].name}</b>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
           <h3 className="row">
             <ShieldCheck />
             {tr('角色与审计员', 'Roles and reviewers')}
@@ -123,7 +169,12 @@ export function TeamPanel({
       <button
         className="primary"
         disabled={members.length < 2}
-        onClick={() => save(members.map((m, i) => ({ ...m, role: m.role.trim() || roles()[i] })))}
+        onClick={() =>
+          save(
+            members.map((m, i) => ({ ...m, role: m.role.trim() || roles()[i] })),
+            strategy,
+          )
+        }
       >
         <Check />
         {tr('应用到下一次协作', 'Apply to next task')}

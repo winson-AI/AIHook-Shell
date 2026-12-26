@@ -170,39 +170,85 @@ function partsText(parts) {
     .join('\n')
 }
 
-async function invokeA2A(ctx, version, text) {
+// The engine owns one opaque handle per task and identity. Keep remote IDs out
+// of serializable events, prompts, history and the handle itself.
+const a2aContexts = new WeakMap()
+const a2aOwners = new WeakMap()
+const invalidContext = 'A2A 会话标识无效或不匹配'
+
+function validA2AId(value, key) {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= 1024 &&
+    value.trim() === value &&
+    !/\p{Cc}/u.test(value) &&
+    !(key && value.includes(key))
+  )
+}
+
+function a2aParts(parts) {
+  const text = partsText(parts)
+  if (quotaNotice(text) || (Array.isArray(parts) && parts.some((p) => !p?.thought && quotaNotice(p?.text))))
+    throw new GatewayError(quotaMessage)
+  return text
+}
+
+async function invokeA2A(ctx, version, text, session) {
   if (version && !['0.3', '1.0'].includes(version)) throw new GatewayError('请选择 A2A 0.3 或 1.0')
   const v1 = version === '1.0'
   ctx.headers['A2A-Version'] = v1 ? '1.0' : '0.3'
-  const messageId = randomUUID()
+  function observe(contextId) {
+    if (contextId === undefined) return
+    if (!validA2AId(contextId, session.apiKey) || (session.contextId && session.contextId !== contextId))
+      throw new GatewayError(invalidContext)
+    session.contextId = contextId
+  }
+  function readMessage(message) {
+    if (quotaNotice(message)) throw new GatewayError(quotaMessage)
+    const answer = a2aParts(message?.parts)
+    if (message?.role !== undefined && message.role !== (v1 ? 'ROLE_AGENT' : 'agent'))
+      throw new GatewayError('A2A 返回的消息并非来自智能体')
+    observe(message?.contextId)
+    return answer
+  }
+  // A new turn starts a new task in the same context. A completed taskId
+  // cannot receive another message.
+  const identifiers = { messageId: randomUUID(), contextId: session.contextId }
   const response = await rpc(ctx, v1 ? 'SendMessage' : 'message/send', {
     message: v1
-      ? { messageId, role: 'ROLE_USER', parts: [{ text }] }
-      : { messageId, role: 'user', kind: 'message', parts: [{ kind: 'text', text }] },
+      ? { ...identifiers, role: 'ROLE_USER', parts: [{ text }] }
+      : { ...identifiers, role: 'user', kind: 'message', parts: [{ kind: 'text', text }] },
     configuration: v1 ? { returnImmediately: false } : { blocking: true },
   })
   const direct = v1 ? response.message : response.kind === 'message' ? response : null
-  if (direct) return checkedText(partsText(direct.parts))
+  if (direct) return checkedText(readMessage(direct))
 
   let task = v1 ? response.task : response
   const id = task?.id
-  if (typeof id !== 'string' || !id) throw new GatewayError('A2A 未返回消息或任务标识')
   // Non-blocking servers may return a pending task despite our preference.
   const waiting = v1 ? ['TASK_STATE_SUBMITTED', 'TASK_STATE_WORKING'] : ['submitted', 'working']
-  while (waiting.includes(task.status?.state)) {
+  let statusText, artifacts
+  for (;;) {
+    // Check every update before polling again or trusting a final artifact.
+    statusText = readMessage(task?.status?.message)
+    artifacts = task?.artifacts
+      ?.map((item) => a2aParts(item.parts))
+      .filter(Boolean)
+      .join('\n')
+    if (!validA2AId(id, session.apiKey)) throw new GatewayError('A2A 未返回消息或任务标识')
+    const messageTaskId = task.status?.message?.taskId
+    if (task.id !== id || (messageTaskId !== undefined && messageTaskId !== id))
+      throw new GatewayError('A2A 返回了其他任务的结果')
+    observe(task.contextId)
+    if (!waiting.includes(task.status?.state)) break
     await wait(1000, undefined, { signal: ctx.signal })
     task = await rpc(ctx, v1 ? 'GetTask' : 'tasks/get', { id })
-    if (task.id !== id) throw new GatewayError('A2A 返回了其他任务的结果')
   }
   if (task.status?.state !== (v1 ? 'TASK_STATE_COMPLETED' : 'completed')) {
-    if (quotaNotice(partsText(task.status?.message?.parts))) throw new GatewayError(quotaMessage)
     throw new GatewayError('A2A 任务失败或需要外部输入，请检查远端任务')
   }
-  const artifacts = task.artifacts
-    ?.map((item) => partsText(item.parts))
-    .filter(Boolean)
-    .join('\n')
-  return checkedText(artifacts || partsText(task.status.message?.parts))
+  return checkedText(artifacts || statusText)
 }
 
 function mediaParts(kind, attachments) {
@@ -224,10 +270,24 @@ function mediaParts(kind, attachments) {
   return files
 }
 
-export async function invokeAgent(endpoint, { system = '', prompt, signal, attachments = [] }) {
-  return operation(endpoint, signal, 120_000, async (ctx) => {
+export async function invokeAgent(endpoint, { system = '', prompt, signal, attachments = [], conversation }) {
+  let session
+  const output = await operation(endpoint, signal, 120_000, async (ctx) => {
     const { kind, model } = endpoint
-    if (kind === 'a2a') return invokeA2A(ctx, model, [system, prompt].filter(Boolean).join('\n\n'))
+    if (kind === 'a2a') {
+      const previous = a2aContexts.get(conversation)
+      const { id, apiKey } = endpoint
+      if (
+        previous &&
+        (previous.id !== id ||
+          previous.apiKey !== apiKey ||
+          previous.url !== ctx.url ||
+          previous.model !== model)
+      )
+        throw new GatewayError(invalidContext)
+      session = { id, apiKey, url: ctx.url, model, contextId: previous?.contextId }
+      return invokeA2A(ctx, model, [system, prompt].filter(Boolean).join('\n\n'), session)
+    }
     if (!['openai', 'anthropic', 'gemini'].includes(kind)) throw new GatewayError('请选择 Agent 连接')
     if (typeof model !== 'string' || !model.trim()) throw new GatewayError('请填写模型名称')
     const base = ctx.url.replace(/\/+$/, '')
@@ -264,6 +324,20 @@ export async function invokeAgent(endpoint, { system = '', prompt, signal, attac
     if (candidate?.finishReason === 'MAX_TOKENS') throw new GatewayError('模型输出已截断')
     return checkedText(partsText(candidate?.content?.parts))
   })
+  // Commit only after validation, including output secret and abort checks.
+  if (conversation && session?.contextId) {
+    // Reject a server that silently put two roles on the same conversation.
+    // This synchronous claim also covers concurrent reviews on one endpoint.
+    if (conversation.scope) {
+      const owners = a2aOwners.get(conversation.scope) ?? new Map()
+      const key = JSON.stringify([session.id, session.url, session.contextId])
+      if (owners.has(key) && owners.get(key) !== conversation) throw new GatewayError(invalidContext)
+      owners.set(key, conversation)
+      a2aOwners.set(conversation.scope, owners)
+    }
+    a2aContexts.set(conversation, session)
+  }
+  return output
 }
 
 async function withMCP(endpoint, signal, work) {

@@ -36,6 +36,7 @@ import {
   download,
   type Task,
   type Snapshot,
+  type Discussion,
   type Mode,
   type View,
   type Agent,
@@ -118,6 +119,7 @@ function App() {
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [skills, setSkills] = useState<string[]>([])
   const [rounds, setRounds] = useState(2)
+  const [discussion, setDiscussion] = useState<Discussion>('shared')
   const [custom, customize] = useState<Agent[] | null>(null)
   const [linkParent, setParent] = useState(false)
   const [mcp, setMcp] = useState(false)
@@ -174,6 +176,7 @@ function App() {
       setWhich(t.id)
       setMode(t.mode)
       setRounds(t.maxRounds)
+      setDiscussion(t.discussion ?? 'shared')
       customize(restoreTeam(t.participants, state.endpoints))
     }
   }, [])
@@ -258,6 +261,7 @@ function App() {
     if (m !== mode) {
       reset(false)
       customize(null)
+      setDiscussion('shared')
       setMode(m)
       if (m === 'live' && liveEndpoints.length < 2) openAccounts()
     } else close()
@@ -268,6 +272,7 @@ function App() {
       setMode('demo')
       customize(null)
       setRounds(2)
+      setDiscussion('shared')
       return
     }
     const state = await api<Snapshot>('state?id=' + encodeURIComponent(id))
@@ -277,6 +282,7 @@ function App() {
     choose(id)
     setMode(state.task.mode)
     setRounds(state.task.maxRounds)
+    setDiscussion(state.task.discussion ?? 'shared')
     customize(restoreTeam(state.task.participants, state.endpoints))
   }
   const viewAgent = (id: string) => {
@@ -320,6 +326,7 @@ function App() {
         attachments,
         skillIds: skills,
         maxRounds: rounds,
+        discussion,
         parentId: linkParent ? task?.id : undefined,
       })
       choose(res.id)
@@ -334,8 +341,9 @@ function App() {
     setReplay(replay === null ? 0 : null)
     setTab('feed')
   }
-  const switchTeam = (next: Agent[]) => {
+  const switchTeam = (next: Agent[], strategy: Discussion) => {
     customize(next)
+    setDiscussion(strategy)
     reset(false)
     setNotice(tr('已更新团队编排', 'Team updated'))
   }
@@ -692,7 +700,14 @@ function App() {
             />
           )}
           {view === 'team' && (
-            <TeamPanel team={draftTeam} pool={pool} mode={mode} connect={connect} save={switchTeam} />
+            <TeamPanel
+              team={draftTeam}
+              pool={pool}
+              mode={mode}
+              discussion={discussion}
+              connect={connect}
+              save={switchTeam}
+            />
           )}
           {view === 'local' && (
             <LocalScan
@@ -725,6 +740,7 @@ function App() {
                   warn(tr('请先结束正在进行的任务', 'Stop the current task first'))
                   return
                 }
+                if (mode !== 'live') setDiscussion('shared')
                 setMode('live')
                 customize(null)
                 reset(false)
@@ -771,7 +787,7 @@ function App() {
                 </button>
               )}
               {assistantEvents.map((e, i) => (
-                <EventItem key={i} member={member} event={e} />
+                <EventItem key={i} member={member} event={e} task={task} />
               ))}
               {!assistantEvents.length && (
                 <p className="muted">{tr('这位成员尚未发言。', 'This member has not contributed yet.')}</p>
@@ -779,7 +795,7 @@ function App() {
             </div>
           )}
           {view === 'detail' && detail && (
-            <EventItem member={team.find((a) => a.id === detail.agentId)} event={detail} />
+            <EventItem member={team.find((a) => a.id === detail.agentId)} event={detail} task={task} />
           )}
           {view === 'activity' && task && (
             <div className="stack">
@@ -890,6 +906,14 @@ function App() {
                 {(draftTeam.length * 4 + 1) * rounds}{' '}
                 {tr('次智能体调用，可能产生费用。', 'agent calls. Charges may apply.')}
               </p>
+              {discussion === 'focused' && (
+                <p className="muted">
+                  {tr(
+                    '定向讨论要求逐字引用指定同伴的提案。引用无效将要求修订。审计员和汇总者也会看到相关内容。',
+                    'Focused discussion requires an exact quote from the assigned peer. Invalid replies require revision. Reviewers and the lead also receive the relevant material.',
+                  )}
+                </p>
+              )}
               {recipients.map((e) => (
                 <div key={e.id} className="entry">
                   <Logo name={e.name} />

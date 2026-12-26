@@ -119,6 +119,141 @@ test('A2A unresolved task, mismatched IDs and remote errors cannot pass as propo
   }
 })
 
+test('A2A keeps context per identity without reusing completed task IDs', async (t) => {
+  const { endpoint, calls } = await mockServer(t, ({ body: { method, id, params } }) => {
+    const v1 = method === 'SendMessage'
+    const parts = [{ text: 'ok' }]
+    if (params.message.contextId) {
+      // A stateless response is allowed and must not erase the existing context.
+      return rpc(id, v1 ? { message: { role: 'ROLE_AGENT', parts } } : { kind: 'message', parts })
+    }
+    const contextId = 'context-' + calls.length
+    return rpc(
+      id,
+      v1
+        ? { task: { id: 'done', contextId, status: { state: 'TASK_STATE_COMPLETED', message: { parts } } } }
+        : { kind: 'message', role: 'agent', contextId, parts },
+    )
+  })
+  for (const version of ['0.3', '1.0']) {
+    const offset = calls.length
+    const speaker = {}
+    const reviewer = {}
+    for (const conversation of [speaker, reviewer, speaker, reviewer, speaker, {}, undefined, undefined]) {
+      assert.equal(await invokeAgent(endpoint('a2a', version), { ...input, conversation }), 'ok')
+    }
+    const messages = calls.slice(offset).map((c) => c.body.params.message)
+    const a = 'context-' + (offset + 1)
+    const b = 'context-' + (offset + 2)
+    assert.deepEqual(
+      messages.map((m) => m.contextId),
+      [undefined, undefined, a, b, a, undefined, undefined, undefined],
+    )
+    assert.equal(new Set(messages.map((m) => m.messageId)).size, messages.length)
+    assert.ok(messages.every((m) => !('taskId' in m) && !m.parts[0].text.includes('context-')))
+    assert.equal(JSON.stringify([speaker, reviewer]), '[{},{}]')
+  }
+})
+
+test('a fixed remote context cannot be claimed by two identities on one endpoint in the same run', async (t) => {
+  const { endpoint, calls } = await mockServer(t, ({ body }) =>
+    rpc(body.id, { kind: 'message', contextId: 'default', parts: [{ text: 'ok' }] }),
+  )
+  const scope = {}
+  const send = (conversation) => invokeAgent(endpoint('a2a', '0.3'), { ...input, conversation })
+  const responses = await Promise.allSettled([send({ scope }), send({ scope })])
+  assert.equal(responses.filter((r) => r.status === 'fulfilled').length, 1)
+  assert.match(responses.find((r) => r.status === 'rejected').reason.message, /会话标识/)
+  assert.equal(await send({ scope: {} }), 'ok')
+  assert.ok(calls.every((c) => !c.body.params.message.contextId))
+})
+
+test('A2A rejects context changes, wrong senders and credential echoes before saving context', async (t) => {
+  const conversation = {}
+  let message
+  const { endpoint, calls } = await mockServer(t, ({ body }) => rpc(body.id, { message }))
+  const agent = endpoint('a2a', '1.0')
+  const invoke = (change = {}) => invokeAgent({ ...agent, ...change }, { ...input, conversation })
+  const reply = { role: 'ROLE_AGENT', parts: [{ text: 'ok' }] }
+  for (const contextId of ['', ' ', 123, 'c\nx', 'x'.repeat(1025), 'echo-' + apiKey]) {
+    message = { ...reply, contextId }
+    await assert.rejects(invoke(), { message: 'A2A 会话标识无效或不匹配' })
+  }
+  message = { ...reply, contextId: 'bad', role: 'ROLE_USER' }
+  await assert.rejects(invoke(), /并非来自智能体/)
+  message = { ...reply, contextId: 'bad', parts: [{ text: apiKey }] }
+  await assert.rejects(invoke(), /凭据/)
+  message = { ...reply, contextId: 'original' }
+  assert.equal(await invoke(), 'ok')
+  assert.ok(calls.every((c) => !('contextId' in c.body.params.message)))
+  const count = calls.length
+  for (const change of [
+    { id: 'other' },
+    { model: '0.3' },
+    { url: agent.url + 'peer' },
+    { apiKey: 'another' },
+  ])
+    await assert.rejects(invoke(change), /会话标识/)
+  assert.equal(calls.length, count)
+  message = { ...reply, contextId: 'different' }
+  await assert.rejects(invoke(), /会话标识/)
+  message = reply
+  assert.equal(await invoke(), 'ok')
+  assert.equal(calls.at(-1).body.params.message.contextId, 'original')
+})
+
+test('A2A billing notices stop immediately, even with progress text or a completed artifact', async (t) => {
+  const warning = { parts: [{ text: 'progress' }, { text: 'out of credits' }] }
+  const artifacts = [{ parts: [{ text: 'not a proposal' }] }]
+  const responses = [
+    { kind: 'message', ...warning },
+    { message: warning },
+    { id: 't', status: { state: 'submitted', message: warning } },
+    { task: { id: 't', status: { state: 'TASK_STATE_WORKING', message: warning } } },
+    { id: 't', status: { state: 'completed', message: warning }, artifacts },
+    { task: { id: 't', status: { state: 'TASK_STATE_COMPLETED', message: warning }, artifacts } },
+  ]
+  const { endpoint, calls } = await mockServer(t, ({ body }) => rpc(body.id, responses[calls.length - 1]))
+  for (const [i, result] of responses.entries()) {
+    const version = result.message || result.task ? '1.0' : '0.3'
+    await assert.rejects(invokeAgent(endpoint('a2a', version), input), {
+      message: '账号余额或可用 token 已耗尽，任务已停止',
+    })
+    assert.equal(calls.length, i + 1)
+  }
+})
+
+test('A2A polling pins the original context, rejects drift and stops on billing updates', async (t) => {
+  let notified = false
+  const { endpoint, calls } = await mockServer(t, ({ body, url }) => {
+    const { method, id, params } = body
+    if (method === 'message/send') {
+      if (params.message.contextId) return rpc(id, { kind: 'message', parts: [{ text: 'next' }] })
+      return rpc(id, { id: 'task', contextId: 'first', status: { state: 'working' } })
+    }
+    if (url.endsWith('/billing') && !notified) {
+      notified = true
+      const message = { parts: [{ text: '余额不足' }] }
+      return rpc(id, { id: 'task', status: { state: 'working', message } })
+    }
+    const contextId = url.endsWith('/drift') ? 'other' : undefined
+    const message = { parts: [{ text: 'Explain out of tokens.' }, { text: '余额不足', thought: true }] }
+    return rpc(id, { id: 'task', contextId, status: { state: 'completed', message } })
+  })
+  const agent = endpoint('a2a', '0.3')
+  const conversation = {}
+  const call = (path, handle = {}) =>
+    invokeAgent({ ...agent, url: agent.url + path }, { ...input, conversation: handle })
+  await Promise.all([
+    assert.rejects(call('billing'), /任务已停止/),
+    assert.rejects(call('drift'), /会话标识/),
+    call('continue', conversation).then((answer) => assert.equal(answer, 'Explain out of tokens.')),
+  ])
+  assert.equal(calls.length, 6)
+  assert.equal(await call('continue', conversation), 'next')
+  assert.equal(calls.at(-1).body.params.message.contextId, 'first')
+})
+
 function mcpSession(call, res, handler) {
   if (call.method === 'DELETE' || call.body.method === 'notifications/initialized') {
     res.writeHead(202).end()

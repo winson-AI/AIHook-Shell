@@ -386,7 +386,10 @@ export function createDiscovery({ request = ollama, inspect = inspectCli, deskto
       return item
     })
   }
-  async function invoke({ model }, { system, prompt, signal, attachments = [], stage }) {
+  async function invoke(
+    { model },
+    { system, prompt, signal, attachments = [], stage, discussion, excerptCount },
+  ) {
     const models = localModels(await request('tags', signal))
     if (!models.some((m) => m.name === model && m.digest === verified.get(model)?.digest))
       throw Error('本机模型已变更，请重新扫描。')
@@ -394,6 +397,22 @@ export function createDiscovery({ request = ollama, inspect = inspectCli, deskto
       .filter((a) => a.type?.startsWith('image/') && a.dataUrl)
       .map((a) => a.dataUrl.split(',')[1])
     const audit = stage === 'audit'
+    const reply = stage === 'debate' && discussion === 'focused'
+    const quote = excerptCount
+      ? { type: 'integer', enum: Array.from({ length: excerptCount }, (_, i) => i + 1) }
+      : { type: 'string' }
+    const properties = audit
+      ? {
+          verdict: { type: 'string', enum: ['pass', 'revise'] },
+          evidence: quote,
+          feedback: { type: 'string' },
+        }
+      : {
+          quote,
+          decision: { type: 'string', enum: ['accept', 'adapt', 'challenge'] },
+          reason: { type: 'string' },
+          proposal: { type: 'string' },
+        }
     const data = await request('chat', signal, {
       model,
       stream: false,
@@ -407,18 +426,8 @@ export function createDiscovery({ request = ollama, inspect = inspectCli, deskto
         temperature: audit ? 0 : 0.35,
       },
       keep_alive: '2m',
-      ...(audit
-        ? {
-            format: {
-              type: 'object',
-              properties: {
-                verdict: { type: 'string', enum: ['pass', 'revise'] },
-                evidence: { type: 'string' },
-                feedback: { type: 'string' },
-              },
-              required: ['verdict', 'evidence', 'feedback'],
-            },
-          }
+      ...(audit || reply
+        ? { format: { type: 'object', properties, required: Object.keys(properties) } }
         : {}),
     })
     const answer = data.message?.content

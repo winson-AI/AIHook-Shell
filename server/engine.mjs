@@ -6,6 +6,8 @@ const instructions = {
   brainstorm: '独立提案。结合你的分工提出可落地方案、关键风险与可检验的验收条件，限 350 字。',
   debate:
     '交叉讨论。点名回应至少一位同伴的具体建议，说明采纳或拒绝的理由，写出更新后可单独阅读和验收的完整提案，限 400 字。',
+  focused:
+    '定向讨论。对照自己的 own 和指定的 peer 提案，回应同伴的具体观点。如有 incoming，也处理上轮收到的意见。只返回 JSON 对象。quote 逐字引用 peer.text 中连续 4 至 240 个字符，decision 取 accept、adapt 或 challenge，reason 仅用一两句说明取舍（10 至 600 字），不要在理由中重复提案。proposal 是修改后可独立验收的完整提案（4 至 400 字）。不得更换回应对象。',
   revise: '修订提案。逐项解决审计意见，说明具体调整，保留原任务约束和可检验的验收条件，限 400 字。',
   synthesis:
     '汇总定稿。对照原任务合并已审提案，解释主要取舍，保留未解决的分歧和验证限制。直接给出可交付的 Markdown 答案。',
@@ -22,6 +24,8 @@ const englishInstructions = {
     'Propose a practical plan, key risks and testable acceptance criteria from your perspective in at most 200 words.',
   debate:
     'Address a specific proposal from at least one named peer. Justify accepting or rejecting it and present a complete revised proposal with acceptance criteria in at most 250 words.',
+  focused:
+    'Compare own with the assigned peer proposal. Address any incoming feedback from the last round. Return only a JSON object with quote (4–240 consecutive characters copied exactly from peer.text), decision (accept, adapt or challenge), reason (one or two sentences explaining the trade-off in 10–600 characters, without repeating the plan) and proposal (a complete revised plan with acceptance criteria, at least 4 characters and at most 250 words).',
   revise:
     'Address each review point explicitly. Preserve the task constraints and testable acceptance criteria. Use at most 250 words.',
   synthesis:
@@ -30,32 +34,91 @@ const englishInstructions = {
     'Act as an independent reviewer. Check candidate against the task for direction, feasibility, evidence and omissions. For final reviews check that the merged answer keeps the key contribution or explains the trade-off. Missing critical evidence or unresolved blockers require revise. Return only a JSON object with verdict ("pass" or "revise"), evidence (an exact contiguous quote of at least 4 characters from candidate) and feedback (at least 10 letters explaining the evidence or giving a specific actionable revision).',
 }
 
-function parseReview(raw, candidate, english) {
-  let review
+function parseObject(raw) {
   try {
     const fence = /^\x60{3}(?:json)?\s*([\s\S]+?)\s*\x60{3}$/i.exec(raw)
-    review = JSON.parse(fence?.[1] ?? raw)
+    return JSON.parse(fence?.[1] ?? raw)
   } catch {
-    // A broken review is never evidence of approval.
+    return null
   }
-  const { verdict, evidence, feedback } = review ?? {}
+}
+
+// A model may change punctuation or special spaces while copying. Offer
+// bounded, numbered, verbatim fragments without trusting model-supplied IDs.
+function excerpts(text) {
+  const parts = text
+    .split(/\n|\||(?<=[。？！；]|[.!?](?=\s))/u)
+    .map((s) => s.trim())
+    .filter((s) => !/^(?:#{1,6} |\*\*[^*]+\*\*$)/u.test(s))
+    .map((s) => s.replace(/^(?:[-*>]|\d+\.)\s+/u, '').trim())
+    .filter((s) => /[\p{L}\p{N}]/u.test(s) && Array.from(s).length >= 4)
+  if (!parts.length) return undefined
+  const count = Math.min(8, parts.length)
+  const items = {}
+  for (let i = 0; i < count; i++) {
+    const index = count === 1 ? 0 : Math.round((i * (parts.length - 1)) / (count - 1))
+    items[i + 1] = Array.from(parts[index]).slice(0, 96).join('').trim()
+  }
+  return items
+}
+
+function resolveQuote(value, choices) {
+  if (Number.isInteger(value)) return choices?.[value]
+  return typeof value === 'string' ? value.trim() : undefined
+}
+
+// Some CLIs repeat the entire proposal as a separate block inside the reason.
+// Only drop an exact duplicate. Never shorten, rewrite or guess at an explanation.
+function replyReason(reason, proposal) {
+  if (typeof reason !== 'string') return ''
+  const text = reason.trim()
+  if (text.length <= 600 || !proposal) return text
+  const block = '\n\n' + proposal + '\n\n'
+  return ('\n\n' + text + '\n\n').replace(block, '\n\n').trim()
+}
+
+function parseReply(raw, { peer, excerpts }) {
+  const response = parseObject(raw)
+  const { decision } = response ?? {}
+  const proposal = typeof response?.proposal === 'string' ? response.proposal.trim() : ''
+  const reason = replyReason(response?.reason, proposal)
+  const quote = resolveQuote(response?.quote, excerpts)
+  if (
+    typeof quote !== 'string' ||
+    Array.from(quote).length < 4 ||
+    Array.from(quote).length > 240 ||
+    !peer.text.includes(quote) ||
+    !['accept', 'adapt', 'challenge'].includes(decision) ||
+    Array.from(reason.replace(/[^\p{L}\p{N}]/gu, '')).length < 10 ||
+    Array.from(reason).length > 600 ||
+    Array.from(proposal).length < 4
+  )
+    return { text: raw, replyError: true }
+  return { text: proposal, reply: { decision, quote, reason } }
+}
+
+function parseReview(raw, candidate, english, choices) {
+  const response = parseObject(raw)
+  const { verdict, feedback } = response ?? {}
+  const evidence = resolveQuote(response?.evidence, choices)
   if (
     !['pass', 'revise'].includes(verdict) ||
     typeof evidence !== 'string' ||
-    evidence.trim().length < 4 ||
-    !candidate.includes(evidence.trim()) ||
+    Array.from(evidence).length < 4 ||
+    !candidate.includes(evidence) ||
     typeof feedback !== 'string' ||
     feedback.replace(/[^\p{L}\p{N}]/gu, '').length < 10
   ) {
     return {
       verdict: 'revise',
+      replyError: true,
       text: english
         ? 'Missing a valid verdict, exact quote or specific feedback. Review again.'
         : '审计回复缺少有效判定、原文引用或具体意见，需重新核验。',
     }
   }
-  if (english) return { verdict, text: feedback.trim() + ' (Evidence: “' + evidence.trim() + '”)' }
-  return { verdict, text: feedback.trim() + '（依据「' + evidence.trim() + '」）' }
+  if (english) return { verdict, text: feedback.trim() + ' (Evidence: “' + evidence + '”)' }
+  return { verdict, text: feedback.trim() + '（依据「' + evidence + '」）' }
 }
 
 // An offline walkthrough never calls a configured endpoint or parses a user attachment.
@@ -211,6 +274,22 @@ function demoScript({ title, prompt }, team, maxRounds, english) {
     if (stage === 'brainstorm') return idea
     if (stage === 'revise') return (english ? 'I addressed the review.' : '补上审计指出的缺口。') + fix
     if (stage === 'debate') {
+      if (payload.peer) {
+        return JSON.stringify({
+          quote: Array.from(payload.peer.text).slice(0, 100).join(''),
+          decision: 'adapt',
+          reason: english
+            ? 'I would add an acceptance test to check the proposed change. ' + check + '.'
+            : '这项建议需要可验证的验收条件。' + check + '。',
+          proposal:
+            idea +
+            constraint +
+            (english ? ' Test: ' : '验收时，') +
+            check +
+            (english ? '.' : '。') +
+            (index === 0 && (round > 1 || maxRounds === 1) ? fix : ''),
+        })
+      }
       const peer = payload.proposals[(index + 1) % payload.proposals.length]
       if (english) {
         const update =
@@ -286,6 +365,7 @@ export async function runTask({
   participants,
   mode,
   maxRounds = 2,
+  discussion = 'shared',
   attachments = [],
   invoke,
   emit,
@@ -294,10 +374,13 @@ export async function runTask({
   language = 'zh',
 }) {
   const english = language === 'en'
+  if (!['shared', 'focused'].includes(discussion)) throw new Error('无效的讨论方式')
+  const focused = discussion === 'focused'
   const localize = (zh, en) => (english ? en : zh)
   if (mode !== 'demo' && mode !== 'live') throw new Error('请指定 demo 或 live 模式')
   if (mode === 'live' && typeof invoke !== 'function') throw new Error('缺少 Agent 调用接口')
   if (!Number.isInteger(maxRounds) || maxRounds < 1 || maxRounds > 3) throw new Error('审计轮次须为 1 至 3')
+  if (participants?.length > 6) throw new Error('团队需要 2 至 6 个智能体')
   if (
     !Array.isArray(participants) ||
     participants.length < 2 ||
@@ -326,46 +409,128 @@ export async function runTask({
   const signal = external ? AbortSignal.any([external, local.signal]) : local.signal
   signal.throwIfAborted()
   let round = 1
-  function send(stage, kind, text, member, verdict) {
+  let sequence = 0
+  let previousFinal
+  // Handles live only for this run, outside of prompts, records and events.
+  // An endpoint can be both a contributor and several members' reviewer.
+  const scope = {}
+  const conversations = team.map(() => ({ author: { scope }, reviewer: { scope } }))
+  function send(stage, kind, text, member, extra = {}) {
     signal.throwIfAborted()
-    emit({ stage, kind, round, text, ...(member && { agentId: member.id }), ...(verdict && { verdict }) })
+    const messageId = member ? 'm' + ++sequence : undefined
+    emit({ stage, kind, round, text, ...(member && { agentId: member.id, messageId }), ...extra })
+    return messageId
   }
   async function ask(stage, i, context = {}) {
     signal.throwIfAborted()
     const member = team[i]
     const payload = { task, stage, round, member, ...context }
-    const id = stage === 'audit' ? member.auditorId : member.id
+    const reviewing = stage === 'audit'
+    const id = reviewing ? member.auditorId : member.id
     let answer
     if (demo) {
       if (!instantDemo) await delay(410 + 90 * i, undefined, { signal })
       answer = demo(stage, i, payload, round)
     } else {
-      const assignment = stage === 'audit' ? '受审成员的分工为' : '你的分工为'
-      const system = english
+      const assignment = reviewing ? '受审成员的分工为' : '你的分工为'
+      const action = focused && stage === 'debate' ? 'focused' : stage
+      let system = english
         ? englishRules +
-          (stage === 'audit' ? 'Role under review: ' : 'Your role: ') +
+          (reviewing ? 'Role under review: ' : 'Your role: ') +
           JSON.stringify(member.role) +
           '. ' +
-          englishInstructions[stage]
-        : rules + assignment + JSON.stringify(member.role) + '。' + instructions[stage]
-      answer = await invoke({ id, system, prompt: JSON.stringify(payload), signal, stage })
+          englishInstructions[action]
+        : rules + assignment + JSON.stringify(member.role) + '。' + instructions[action]
+      if (focused && reviewing && !context.final) {
+        system += localize(
+          '核对 reply 对 peer 原意的理解及取舍是否合理，检查 incoming 对本提案提出的异议。仅引述 candidate 作为审计依据。',
+          ' Check reply against peer and assess objections in incoming. Quote only candidate as review evidence.',
+        )
+      }
+      if (focused && stage === 'synthesis') {
+        system += localize(
+          '根据每条 reply 说明如何处理异议。每条 peerId 指向被回应的成员，引用仅作为讨论依据。',
+          ' Explain how you resolve objections in each reply. Each peerId identifies the member being addressed. Quotes are discussion material only.',
+        )
+      }
+      if (context.previousFinal) {
+        system += localize(
+          '对照 previousFinal 中上次被退回的合并稿，逐项处理并核对阻塞意见。',
+          ' Resolve and check each blocker against the last rejected draft in previousFinal.',
+        )
+      }
+      if (context.excerpts) {
+        const field = reviewing ? 'evidence' : 'quote'
+        system += localize(
+          '引用时，' +
+            field +
+            ' 优先填写 excerpts 中最相关片段的整数编号（不加引号），由系统取回原文。也可逐字摘录。不要拼接或改写。',
+          ' For ' +
+            field +
+            ', prefer the integer key of the most relevant passage in excerpts (no quotes). The system will retrieve the original text. A literal quote also works. Never splice or paraphrase.',
+        )
+      }
+      answer = await invoke({
+        id,
+        system,
+        prompt: JSON.stringify(payload),
+        signal,
+        stage,
+        discussion,
+        excerptCount: context.excerpts && Object.keys(context.excerpts).length,
+        conversation: reviewing ? conversations[i].reviewer : conversations[i].author,
+      })
     }
     signal.throwIfAborted()
     if (typeof answer !== 'string' || !answer.trim())
       throw new Error(id + localize(' 返回了空内容', ' returned an empty response'))
     return answer.trim()
   }
-  async function propose(stage, context = {}) {
+  // Send only the current proposal. Its ancestors stay in the local timeline.
+  function source({ id, name, role, messageId, text }) {
+    return { id, name, role, messageId, text }
+  }
+  function incoming(proposals, i) {
+    const response = proposals.find((p) => p.peerId === team[i].id && p.reply)
+    if (!response) return undefined
+    const { id, name, messageId, replyTo, reply } = response
+    return { id, name, messageId, replyTo, ...reply }
+  }
+  async function propose(stage, { proposals, reviews, draft, lastDiscussion } = {}) {
     return Promise.all(
       team.map(async ({ id, name, role }, i) => {
-        if (stage === 'revise' && context.reviews[i].verdict === 'pass') return context.proposals[i]
-        const text = await ask(stage, i, context)
-        send(stage, 'message', text, team[i])
-        return { id, name, role, text }
+        const review = reviews?.[i]
+        if (stage === 'revise' && review.verdict === 'pass') return proposals[i]
+        let context = { proposals, reviews, draft }
+        if (focused && proposals) {
+          context = { own: source(proposals[i]), review, draft, incoming: incoming(lastDiscussion, i) }
+        }
+        if (stage === 'debate' && focused) {
+          // Rotate a permutation of the frozen proposals. Each member gives and
+          // receives one response regardless of provider completion order.
+          const offset = 1 + ((round - 1) % (team.length - 1))
+          context.peer = source(proposals[(i + offset) % team.length])
+          context.excerpts = excerpts(context.peer.text)
+        }
+        const raw = await ask(stage, i, context)
+        const { text, ...details } = context.peer ? parseReply(raw, context) : { text: raw }
+        if (stage === 'debate') details.previousId = proposals[i].messageId
+        if (context.peer) details.replyTo = context.peer.messageId
+        if (stage === 'revise') details.replyTo = review.messageId
+        const messageId = send(stage, 'message', text, team[i], details)
+        return {
+          id,
+          name,
+          role,
+          text,
+          messageId,
+          ...details,
+          ...(context.peer && { peerId: context.peer.id }),
+        }
       }),
     )
   }
-  async function audit(proposals, draft) {
+  async function audit(proposals, sources, draft) {
     const final = Boolean(draft)
     send(
       'audit',
@@ -382,21 +547,40 @@ export async function runTask({
     )
     return Promise.all(
       team.map(async (member, i) => {
-        const candidate = draft || proposals[i].text
-        const raw = await ask('audit', i, {
-          candidate,
+        const proposal = proposals[i]
+        const candidate = draft?.text ?? proposal.text
+        let review
+        if (proposal.replyError) {
+          review = {
+            verdict: 'revise',
+            text: localize(
+              '定向回复无效。请逐字引用指定提案中的 4 至 240 个字符，说明取舍，用 10 至 600 字解释理由，完整新提案单独填写在 proposal 中。',
+              'Invalid reply. Quote 4–240 characters from the assigned proposal, give a decision and explain it in 10–600 characters. Put the full revision in proposal only.',
+            ),
+          }
+        } else {
+          const choices = focused ? excerpts(candidate) : undefined
+          const raw = await ask('audit', i, {
+            candidate,
+            excerpts: choices,
+            final,
+            ...(final && { contribution: proposal.text, previousFinal }),
+            ...(focused &&
+              !final && {
+                peer: source(sources.find((p) => p.messageId === proposal.replyTo)),
+                reply: proposal.reply,
+                incoming: incoming(proposals, i),
+              }),
+          })
+          review = parseReview(raw, candidate, english, choices)
+        }
+        const messageId = send('audit', 'review', review.text, member, {
+          verdict: review.verdict,
           final,
-          ...(final && { contribution: proposals[i].text }),
+          replyTo: draft?.messageId ?? proposal.messageId,
+          ...((proposal.replyError || review.replyError) && { replyError: true }),
         })
-        const review = parseReview(raw, candidate, english)
-        send(
-          'audit',
-          'review',
-          (final ? localize('终审 · ', 'Final review · ') : '') + review.text,
-          member,
-          review.verdict,
-        )
-        return { id: member.id, ...review }
+        return { id: member.id, messageId, ...review }
       }),
     )
   }
@@ -415,40 +599,52 @@ export async function runTask({
     let proposals = await propose('brainstorm')
     let reviews, draft
     for (; round <= maxRounds; round++) {
+      const lastDiscussion = proposals
       if (round > 1) {
         send('revise', 'status', localize('根据审计意见修订未通过的提案', 'Addressing reviewer feedback'))
-        proposals = await propose('revise', { proposals, reviews, draft })
+        proposals = await propose('revise', { proposals, reviews, draft: draft?.text, lastDiscussion })
         draft = undefined
       }
       send(
         'debate',
         'status',
-        localize('交换提案，回应分歧并更新方案', 'Sharing proposals and resolving disagreements'),
+        focused
+          ? localize('定向讨论 · 逐一回应指定提案', 'Focused discussion · Responding to assigned peers')
+          : localize('交换提案，回应分歧并更新方案', 'Sharing proposals and resolving disagreements'),
       )
-      proposals = await propose('debate', { proposals, reviews })
-      reviews = await audit(proposals)
+      const sources = proposals
+      proposals = await propose('debate', { proposals, reviews, lastDiscussion })
+      reviews = await audit(proposals, sources)
       if (reviews.every((r) => r.verdict === 'pass')) {
         send(
           'synthesis',
           'status',
           team[0].name + localize(' 正在合并已审提案', ' is merging reviewed proposals'),
         )
-        draft = await ask('synthesis', 0, { proposals, reviews })
-        send('synthesis', 'message', draft, team[0])
-        reviews = await audit(proposals, draft)
+        const text = await ask('synthesis', 0, { proposals, reviews, previousFinal })
+        draft = { text, messageId: send('synthesis', 'message', text, team[0]) }
+        reviews = await audit(proposals, sources, draft)
         if (reviews.every((r) => r.verdict === 'pass')) {
-          send('complete', 'result', draft)
-          return { status: 'completed', result: draft }
+          send('complete', 'result', text)
+          return { status: 'completed', result: text }
         }
+        // Local reviews in the next round must not overwrite a rejected final.
+        previousFinal = { round, draft: text, blockers: reviews.filter((r) => r.verdict === 'revise') }
       }
       if (round === maxRounds) {
         const pending = reviews.flatMap((r, i) =>
           r.verdict === 'pass' ? [] : ['- ' + team[i].name + '　' + r.text],
         )
+        if (!draft && previousFinal) {
+          pending.push(localize('### 上次终审中尚未复核的意见', '### Final feedback still awaiting review'))
+          for (const issue of previousFinal.blockers) {
+            pending.push('- ' + team.find((p) => p.id === issue.id).name + '　' + issue.text)
+          }
+        }
         const result = [
           localize('## 待复核 · 尚未通过审计', '## Needs review · Outstanding issues'),
           ...pending,
-          draft || proposals.map((p) => '### ' + p.name + '\n' + p.text).join('\n\n'),
+          draft?.text ?? proposals.map((p) => '### ' + p.name + '\n' + p.text).join('\n\n'),
         ].join('\n\n')
         send('complete', 'result', result)
         return { status: 'needs_review', result }

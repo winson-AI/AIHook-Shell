@@ -1,5 +1,6 @@
 import { tr, locale } from './i18n'
 export type Mode = 'live' | 'demo'
+export type Discussion = 'shared' | 'focused'
 export type View =
   | 'team'
   | 'accounts'
@@ -42,6 +43,12 @@ export type Log = {
   stage: Stage
   kind: 'status' | 'message' | 'review' | 'result' | 'feedback'
   agentId?: string
+  messageId?: string
+  previousId?: string
+  replyTo?: string
+  reply?: { decision: 'accept' | 'adapt' | 'challenge'; quote: string; reason: string }
+  replyError?: boolean
+  final?: boolean
   round: number
   text: string
   verdict?: 'pass' | 'revise'
@@ -50,6 +57,7 @@ export type Log = {
 export type Status = 'completed' | 'needs_review' | 'running' | 'cancelled' | 'failed'
 export type RecordHead = { id: string; title: string; status: Status; mode: Mode; createdAt: number }
 export type Task = RecordHead & {
+  discussion?: Discussion
   prompt: string
   participants: Agent[]
   events: Log[]

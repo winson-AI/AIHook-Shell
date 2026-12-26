@@ -60,6 +60,12 @@ test('mobile navigation, drawer, USB view, account and tool dialogs', async ({ p
 test('demo runs, per-member roles, audit feedback, history, reload and stop', async ({ page }) => {
   await click(page, '新建任务')
   await click(page, '团队编排')
+  const focused = page.getByRole('button', { name: '定向讨论', exact: true })
+  await expect(focused).toHaveAttribute('aria-pressed', 'false')
+  await focused.click()
+  await page.getByText('首轮回应安排').click()
+  await expect(page.locator('.discussion-picker li').first()).toContainText('Claude Code 回应 Codex')
+  await expect(page.locator('.discussion-picker li').last()).toContainText('Hermes 回应 Claude Code')
   await page.getByLabel('Claude Code 分工').fill('产品经理')
   await page.getByLabel('Claude Code 的审计员').selectOption('demo-2')
   await click(page, '应用到下一次协作')
@@ -70,6 +76,7 @@ test('demo runs, per-member roles, audit feedback, history, reload and stop', as
   await page.getByLabel('任务内容').fill('设计一款 AI 旅行助手')
   await click(page, '发送任务')
   await expect(page.locator('.network-summary')).toContainText('已完成', { timeout: 16000 })
+  await expect(page.locator('.timeline .reply-label .adapt')).toHaveCount(12)
   await click(page, '审计')
   await expect(page.locator('.audit-summary')).toContainText('1 次要求修订')
   await click(page, '成果')
@@ -78,6 +85,9 @@ test('demo runs, per-member roles, audit feedback, history, reload and stop', as
   await expect(page.getByTitle('打开任务历史')).toContainText('设计一款 AI 旅行助手')
   await expect(page.locator('.node').first()).toContainText('产品经理')
   await expect(page.locator('.node').first()).toContainText('Gemini')
+  await click(page, '团队编排')
+  await expect(focused).toHaveAttribute('aria-pressed', 'true')
+  await close(page)
   await page.getByLabel('任务内容').fill('中止演示')
   await click(page, '发送任务')
   await page.getByTitle('停止任务').click()
@@ -138,6 +148,10 @@ test('local model and MCP fixtures through GUI with Skill and explicit approval'
     await page.getByLabel('Streamable HTTP 接口').fill(url + '/mcp')
     await click(page, '保存连接')
     await click(page, '配置实时团队')
+    await expect(page.getByRole('button', { name: '全员讨论', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
     await click(page, '应用到下一次协作')
     await click(page, '工具库')
     await click(page, '添加技能')
@@ -166,6 +180,22 @@ test('local model and MCP fixtures through GUI with Skill and explicit approval'
           sys.includes('优先考虑天气和通勤') && input.task.attachments[0].text.includes('明天有雨'),
       ),
     ).toBeTruthy()
+    // These fixtures deliberately return ordinary prose. In focused mode
+    // they must fail locally, without fabricating a review or merging.
+    await click(page, '团队编排')
+    await click(page, '定向讨论')
+    await click(page, '应用到下一次协作')
+    await page.getByTitle('设置审计上限').click()
+    await click(page, '1 轮')
+    await page.getByLabel('任务内容').fill('核对是否有采纳依据')
+    await click(page, '发送任务')
+    await expect(page.getByRole('dialog')).toContainText('定向讨论')
+    expect(calls.length).toBe(9)
+    await click(page, '确认并开始协作')
+    await expect(page.locator('.network-summary')).toContainText('待复核')
+    await click(page, '审计')
+    await expect(page.locator('.timeline .event-title strong')).toHaveText(['本地校验', '本地校验'])
+    expect(calls.slice(9).map(([, , p]) => p.stage)).toEqual(['brainstorm', 'brainstorm', 'debate', 'debate'])
   } finally {
     local.closeAllConnections()
     local.close()
