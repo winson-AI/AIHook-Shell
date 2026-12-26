@@ -24,7 +24,7 @@ export function validateBudget({ tokenBudget, callBudget }) {
 export function metered(invoke, usage, limits) {
   validateBudget(limits)
   let queue = []
-  const overhead = new Map()
+  const overhead = new Map(Object.entries(limits.recovery?.overhead ?? {}))
   function flush() {
     const batch = queue
     queue = []
@@ -89,6 +89,7 @@ export function metered(invoke, usage, limits) {
     const row = {
       id: request.id,
       stage: request.stage,
+      ...request.route,
       inputTokens: input,
       outputTokens: 0,
       cachedTokens: 0,
@@ -97,6 +98,8 @@ export function metered(invoke, usage, limits) {
       savedBytes: 0,
       failed: true,
     }
+    limits.recovery?.start(request, row)
+    let text
     let reported = false
     function onUsage({ inputTokens, outputTokens, cachedTokens = 0 } = {}) {
       if (
@@ -113,12 +116,14 @@ export function metered(invoke, usage, limits) {
       usage.cachedTokens += cachedTokens
       usage.estimatedCalls--
       overhead.set(request.id, Math.max(overhead.get(request.id) ?? 0, inputTokens - input))
+      if (limits.recovery) limits.recovery.overhead[request.id] = overhead.get(request.id)
     }
     try {
-      const text = await invoke({
+      text = await invoke({
         ...request,
         onUsage,
-        onTransfer: ({ reused, savedBytes }) => {
+        onTransfer: ({ reused, savedBytes, incrementalAudit }) => {
+          if (incrementalAudit) row.incrementalAudit = true
           row.reused = reused
           row.savedBytes = savedBytes
         },
@@ -130,11 +135,13 @@ export function metered(invoke, usage, limits) {
       row.failed = false
       return text
     } finally {
-      limits.record?.(row)
+      limits.record?.(row, request, text)
     }
   }
   return (request) =>
     new Promise((resolve, reject) => {
+      if (limits.recovery && Object.hasOwn(limits.recovery.done, request.key))
+        return resolve(limits.recovery.done[request.key])
       const input = estimate(request.system + '\n' + request.prompt)
       if (!limits.callBudget && !limits.tokenBudget && !limits.pause)
         return resolve(dispatch({ request, input }))

@@ -52,12 +52,13 @@ import {
   AuditOptions,
   BudgetInputs,
   CompactCli,
+  TieredRouting,
   callLimit,
   stopReason,
   usageSummary,
   useBudget,
 } from './Budget'
-import { ResumeNotice, ResumeConfirmation } from './Resume'
+import { CheckpointNotice, ResumeNotice, ResumeConfirmation } from './Resume'
 import { Accounts, Library, Remove } from './Connections'
 import NetworkView from './Network'
 import LocalScan from './LocalScan'
@@ -138,6 +139,7 @@ function App() {
   const [incremental, setIncremental] = useState(true)
   const [auditMode, setAuditMode] = useState<AuditMode>('adaptive')
   const [compactCli, setCompactCli] = useState(true)
+  const [tiered, setTiered] = useState(true)
   const [compactReview, setCompactReview] = useState(true)
   const [amendment, setAmendment] = useState<string>()
   const [mcp, setMcp] = useState(false)
@@ -186,6 +188,12 @@ function App() {
   )
   const hasCli = recipients.some(supportsCompactCli)
   const hasReviewCli = reviewers.some(({ reviewer }) => supportsCompactCli(reviewer))
+  // A CLI assigned only to reviews never receives a proposal request.
+  const lightRoutes = recipients.flatMap((e) => {
+    if (!supportsCompactCli(e) || !draftTeam.some((a) => a.id === e.id)) return []
+    const model = e.model.toLowerCase() === 'codex' ? data.lightModels?.codex : data.lightModels?.gemini
+    return model ? [e.name + ' → ' + model] : []
+  })
   const budget = useBudget(callLimit(auditMode, draftTeam.length, rounds))
   const reviewBudget = useBudget(reviewers.length)
   const unsupported = attachments.filter(
@@ -283,6 +291,7 @@ function App() {
     setIncremental(true)
     setAuditMode('adaptive')
     setCompactCli(true)
+    setTiered(true)
     setCompactReview(true)
     budget.reset()
     reviewBudget.reset()
@@ -375,6 +384,7 @@ function App() {
         ...(mode === 'live' && {
           auditMode,
           compactCli: hasCli ? compactCli : undefined,
+          tiered: hasCli ? compactCli && tiered : undefined,
           ...budget.limits,
           incremental: linkParent && task?.mode === 'live' ? incremental : undefined,
         }),
@@ -958,7 +968,7 @@ function App() {
               <div className="row">
                 <img src="/logo.svg" width="34" alt="" />
                 <h3>AIHook Shell</h3>
-                <small>{tr('v0.8.0 · 本地工作区', 'v0.8.0 · Local workspace')}</small>
+                <small>{tr('v0.9.0 · 本地工作区', 'v0.9.0 · Local workspace')}</small>
               </div>
               <LanguagePicker />
               <button
@@ -995,8 +1005,8 @@ function App() {
               </p>
               <p className="muted">
                 {tr(
-                  '连接和密钥随本地服务退出而清除。任务内容、成果、技能和评论保存在本机，可从历史和工具库中删除。演示采用脚本，不读取附件或执行技能。',
-                  'Connections and keys are cleared when the service exits. Tasks, results, skills and comments stay on this computer. Remove them in History or Library. The scripted demo ignores attachments and skills.',
+                  '本地服务退出时清除会话连接和密钥。仅用 Codex 和 Gemini CLI 的纯文本任务，未附带技能或附件时可跨重启恢复。恢复时会自动还原原有 CLI 连接。任务、成果、技能和评论保存在本机，可从历史和工具库删除。演示不读取附件或执行技能。',
+                  'Session connections and keys are cleared when the service exits. Text-only Codex and Gemini CLI tasks without skills or attachments can resume across restarts. Recovery restores the original CLI connections. Tasks, results, skills and comments stay on this computer. Remove them in History or Library. Demos ignore attachments and skills.',
                 )}
               </p>
             </div>
@@ -1090,6 +1100,9 @@ function App() {
                   )}
                   <BudgetInputs budget={reviewBudget} firstRound={reviewers.length} />
                   {hasReviewCli && <CompactCli enabled={compactReview} change={setCompactReview} />}
+                  {reviewers.every(
+                    ({ author, reviewer }) => supportsCompactCli(author) && supportsCompactCli(reviewer),
+                  ) && <CheckpointNotice />}
                   <button
                     className="primary"
                     disabled={pending || reviewBudget.invalid || amendment?.trim() === ''}
@@ -1127,6 +1140,12 @@ function App() {
               />
               <BudgetInputs budget={budget} firstRound={callLimit(auditMode, draftTeam.length, 1)} />
               {hasCli && <CompactCli enabled={compactCli} change={setCompactCli} />}
+              {hasCli && compactCli && (
+                <TieredRouting enabled={tiered} change={setTiered} routes={lightRoutes} />
+              )}
+              {hasCli && recipients.every(supportsCompactCli) && !skills.length && !attachments.length && (
+                <CheckpointNotice />
+              )}
               {recipients.map((e) => (
                 <div key={e.id} className="entry">
                   <Logo name={e.name} />

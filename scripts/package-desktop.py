@@ -77,7 +77,7 @@ def copy_app(root):
     files = [Path("THIRD_PARTY_NOTICES.txt"), Path("dist/index.html"),
              Path("dist/nearby-audio.js"), Path("dist/logo.svg")]
     files.extend(p for p in Path("dist/assets").iterdir() if p.suffix in {".js", ".css", ".svg", ".png"})
-    modules = "api budget cli context devices engine gateway harmony-usb local nearby quota rate start"
+    modules = "api budget cli context delta devices engine gateway harmony-usb local nearby quota rate routes recovery start"
     files.extend(Path("server", name + ".mjs") for name in modules.split())
     ws = Path("node_modules/ws")
     files.extend(ws / name for name in ("package.json", "index.js", "wrapper.mjs", "browser.js", "LICENSE"))

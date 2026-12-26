@@ -1,6 +1,6 @@
 # Nearby calls
 
-[简体中文](nearby.md) · [AIHook Shell](../README.en.md) · [v0.8.0 release](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.8.0)
+[简体中文](nearby.md) · [AIHook Shell](../README.en.md) · [v0.9.0 release](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.9.0)
 
 Use a computer running AIHook Shell to host a room for phones, tablets, desktop browsers and compatible devices on the same network. Members can call each other or ask a local model a question if the host shares one. Keep the desktop service running even for phone-to-phone calls. To share task progress instead, see [Device connections](devices.en.md).
 
@@ -8,13 +8,13 @@ Use a computer running AIHook Shell to host a room for phones, tablets, desktop 
 
 ## Install a mobile client
 
-Desktop v0.8.0 includes the unchanged mobile downloads from v0.5.0. If you already have that version on your phone, keep using it.
+Desktop v0.9.0 includes the unchanged mobile downloads from v0.5.0. If you already have that version on your phone, keep using it.
 
 Install the client before opening a room. Each room lasts at most 15 minutes.
 
 | Device | Installation |
 | --- | --- |
-| Android 8.0 or later | [Download the v0.5.0 APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/AIHook-Nearby-0.5.0-Android.apk) and follow the [Android guide](../mobile/android/README.en.md). |
+| Android 8.0 or later | [Download the v0.5.0 APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.9.0/AIHook-Nearby-0.5.0-Android.apk) and follow the [Android guide](../mobile/android/README.en.md). |
 | iPhone or iPad running iOS or iPadOS 17 or later | Open [AIHook.xcodeproj](../mobile/ios/AIHook.xcodeproj) in Xcode on a Mac. Select your signing team and device, then run the app. See the [iOS guide](../mobile/ios/README.en.md). |
 | HarmonyOS 6.0.1 or later | Follow the [HarmonyOS guide](../mobile/harmony/README.en.md) to sign and install the native project for your device in DevEco Studio. The project ZIP requires a build and a valid signing profile. |
 

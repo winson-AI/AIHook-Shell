@@ -2,7 +2,7 @@
 
 [简体中文](connectors.md) · [AIHook Shell](../README.en.md) · [Nearby calls](nearby.en.md)
 
-Open **智能体** (Agents) and pick a preset under **添加智能体或工具** (Add an agent or tool). Give each connection a unique name that identifies the account or its purpose. Enter the service address, model or protocol version, and credentials, then click **保存连接** (Save connection). Saving a connection does not call the service. Connection settings and keys stay in memory until the desktop service exits.
+Open **智能体** (Agents) and pick a preset under **添加智能体或工具** (Add an agent or tool). Give each connection a unique name that identifies the account or its purpose. Enter the service address, model or protocol version, and credentials, then click **保存连接** (Save connection). Saving a connection does not call the service. Credentials stay in memory until the desktop service exits. Eligible CLI checkpoints retain connection names and model settings locally.
 
 For a live team, add at least two independent agent connections and choose **配置实时团队** (Configure live team). MCP tools are available separately under **工具库** (Library).
 
@@ -49,13 +49,43 @@ Clients calling `/api/tasks` may set `auditMode` to `"adaptive"` or `"full"`, `i
 
 ### Compact CLI context and rate-limit recovery
 
-The desktop confirmation screen defaults to **Compact CLI context** for Codex and Gemini CLI. It uses short instructions for text collaboration and keeps tool restrictions. Turn it off for the legacy invocation. API clients opt in with `compactCli: true` when creating a task.
+The desktop confirmation screen enables **Compact CLI context** and **Tiered routing** by default. In compact mode, read-only Codex text assignments omit the automatic skills catalog, project documents and requests for elevated command permissions. Tool restrictions stay in place. AIHook still includes skills you explicitly selected as reference text. Turn off compact mode to use the earlier invocation. These settings apply only to child processes started by the workbench.
 
-- **Session scope.** Each author and each review assignment has a separate session within one task. Only explicit IDs returned by the CLI are used. AIHook never picks the last personal chat or reuses an author's private session for review. The CLI may retain native history locally. AIHook cleans up temporary directories and excludes native IDs from task records and audit exports.
-- **Incremental transfer.** Unchanged goals, roles, references, contributions and issues can be reused. New candidates, required check IDs and quotation choices are sent in full. Continuation requires a matching role and a smaller delta. The provider may still process earlier turns. Fewer bytes sent do not translate directly into lower bills.
-- **Temporary limits.** Other members in the batch can finish. Use **Resume task** to check the affected connections and cumulative usage. After the provider's waiting period, select **Confirm retry**. Only rate-limited assignments are retried. Remaining stages then proceed under the original budgets. An exhausted balance or token quota ends the run without this option.
-- **Lifetime.** The current service holds up to four checkpoints in memory for 30 minutes per pause. Restarting the service, deleting a task or removing a related connection clears its checkpoint. Longer waits do not offer recovery. When `task.resume` exists, wait until `retryAt` if present (Unix milliseconds), then POST only `{"id":"task-id"}` to `/api/resume`. The roster, prompt and budgets cannot be changed.
-- **Accounting.** Expand **Usage by call** or export the audit log. For Codex continuation, AIHook subtracts the previous thread totals from cumulative counters. Input includes cached tokens. Missing or invalid counters are labelled as estimates.
+#### Choose lightweight models
+
+Before starting the workbench, set the model IDs available to your accounts in the same terminal. All four variables are optional. An unset standard model uses the CLI default. An unset light model uses the standard model for all stages.
+
+| Connection | Standard model | Light model |
+| --- | --- | --- |
+| Codex | `AIHOOK_CODEX_MODEL` | `AIHOOK_CODEX_LIGHT_MODEL` |
+| Gemini CLI | `AIHOOK_GEMINI_MODEL` | `AIHOOK_GEMINI_LIGHT_MODEL` |
+
+With both switches enabled, configured members use a light model only for their independent proposals. Codex uses low reasoning effort for this stage. Discussion, synthesis, revisions and reviews use the standard model. Confirmation shows the selected light models. Usage by call and audit exports show the requested model and tier. AIHook does not switch models or accounts on failure. API clients opt in with `compactCli: true` and `tiered: true`. Only the host sets model IDs.
+
+#### Incremental review and recovery
+
+- **Session scope** — Each author and review assignment uses a separate session ID from the CLI. A model change or restart requires a fresh session and full context for the first request. CLIs may keep local history. AIHook omits native IDs from task records and exports.
+- **Changes between drafts** — The same session may reuse unchanged goals, roles, references, contributions and issues. For consecutive final reviews, AIHook checks that a replacement span, anchors and new text can reproduce the entire candidate locally. It sends a patch only when reconstruction is exact and the message is shorter. Otherwise it sends the full candidate. Every request includes the current check IDs and evidence choices. Each reviewer votes again. AIHook checks evidence against the entire new draft. Providers may still process history.
+- **Temporary limits** — Other members in the same batch can finish. Once any required wait ends, select **Resume task**, check the affected connections and cumulative usage, then confirm manually. Only missing responses are requested before proceeding. Existing replies and budget usage carry over. An exhausted balance or token quota ends the run without a retry option.
+- **After a restart** — Only live text tasks with one Codex member and one Gemini CLI member, without attachments or skills, qualify. Before and after calls, AIHook saves progress, replies, necessary parent material, connection names, model settings and budgets as plain text in the local task JSON. It saves no login credentials. Reopen the same data directory, select the task in History and check both CLI accounts and model settings before confirming recovery. AIHook restores the original connections and refuses conflicts. A request interrupted before its reply was saved may already have incurred charges. Recovery sends that request again. Completed, cancelled and deleted tasks cannot resume.
+- **Other tasks** — Up to four rate-limit checkpoints stay in memory for up to 30 minutes per pause. Restarting, deleting the task, removing a related connection or exceeding the wait window clears recovery. API clients can inspect `task.resume.persistent` and `task.resume.restarted`. Wait until `retryAt` if present (Unix milliseconds), then POST only `{"id":"task-id"}` to `/api/resume`. The team, prompt and budget remain fixed.
+
+### v0.9.0 measured usage
+
+The same Chinese handoff design task used the same parent material, issues H1 and H2, roles, cross-review assignments, two-round limit and budgets. The v0.8.0 baseline uses previously recorded live CLI counters to avoid repeat spending. Both reviewers approved the same draft on the first round, quoted its text and acknowledged both issues. No issues remained. Separate local CLI fixtures tested rate limits, forced interruption, restart recovery and successive incremental reviews.
+
+| Successful call | v0.8.0 total | v0.9.0 input | v0.9.0 output | v0.9.0 total |
+| --- | ---: | ---: | ---: | ---: |
+| Codex proposal | 9,414 | 5,477 | 271 | 5,748 |
+| Gemini CLI proposal | 4,024 | 2,047 | 1,275 | 3,322 |
+| Codex synthesis | 10,413 | 6,311 | 491 | 6,802 |
+| Gemini CLI review | 4,973 | 3,266 | 2,154 | 5,420 |
+| Codex review | 10,437 | 6,987 | 172 | 7,159 |
+| **Total** | **39,261** | **24,088** | **4,363** | **28,451** |
+
+- Codex fell from 30,264 to 19,709 tokens (34.88%). The proposal switched from `gpt-6.3-astra` to `gpt-6-luna`. Synthesis and review kept `gpt-6.3-astra`. The model switch required a new synthesis session. Developer instruction text in the two Codex review logs shrank from 12,990 to 674 characters. Measured review input fell from 10,277 to 6,987 tokens. The character counts help identify fixed overhead.
+- Both runs requested `gemini-3.1-flash-lite`. Gemini CLI logged `gemini-3.5-flash-lite` in both. Its total fell from 8,997 to 8,742 tokens, with an increase of 447 for the final review.
+- Each run contributed five successful calls. Codex resumptions use the difference between cumulative counters. Output includes reported thinking tokens. One failed v0.8.0 launch without a usage report is excluded (2,977 estimated tokens). v0.9.0 had no failures or estimates. Including cached input, the decrease was 10,810 tokens (27.53%). Subtracting the respective 12,078 and 2,688 cache reads gives 27,183 and 25,763 tokens (5.22% lower). Model choice, cache hits and output length all changed. One comparison cannot establish billing savings.
 
 ### v0.8.0 measured usage
 
@@ -160,13 +190,13 @@ The version check runs only `--version` in a temporary directory with a five-sec
 
 | Program | Non-interactive mode | Restrictions requested by AIHook Shell |
 | --- | --- | --- |
-| [Codex](https://developers.openai.com/codex/noninteractive/) | Ephemeral, read-only `exec` session | Skips user configuration and disables subagents, the shell, apps, hooks, local image viewing and web search. See the [configuration reference](https://developers.openai.com/codex/config-reference/). |
+| [Codex](https://developers.openai.com/codex/noninteractive/) | Read-only `exec` session, ephemeral for single calls | Skips user configuration and disables subagents, the shell, apps, hooks, local image viewing and web search. See the [configuration reference](https://developers.openai.com/codex/config-reference/). |
 | [Claude Code](https://code.claude.com/docs/en/cli-reference) | `-p` with JSON output | Disables built-in tools, MCP, slash commands, hooks and session saving. Passes an empty set of settings sources and leaves [bare mode](https://code.claude.com/docs/en/headless) off to use the existing login. |
 | [Gemini CLI](https://geminicli.com/docs/cli/headless/) | `--approval-mode plan` with JSON output | Trusts a new private working directory for this run only. Uses [temporary settings](https://geminicli.com/docs/reference/configuration/) to disable hooks, extensions, MCP and Skills and loads a [policy](https://geminicli.com/docs/reference/policy-engine/) that denies tool calls. |
 
 The workbench searches the system `PATH` for fixed executable names, excluding relative directories and npm project `.bin` directories. It accepts no custom executable paths or extra flags. Task and Skill text go through standard input without shell interpretation or raw binary attachments. In Gemini input, `@` becomes `\u0040` to avoid local file references.
 
-The CLI runs in a temporary directory outside your project. Cancellation or timeout terminates the process group. AIHook cleans up the directory after the call and leaves CLI diagnostics out of the task record. A policy conflict may cause the call to fail. AIHook will not relax restrictions and retry.
+The CLI runs in a temporary directory outside your project. Cancellation or timeout terminates the process group. AIHook cleans up the directory after the call or reusable session ends and leaves CLI diagnostics out of the task record. A policy conflict may cause the call to fail. AIHook will not relax restrictions and retry.
 
 These options do not provide OS-level isolation. Use only trusted programs and configurations. The CLI runs as your user and may use personal credentials, global context or administrator policies, write its own logs or caches and send text to its provider.
 

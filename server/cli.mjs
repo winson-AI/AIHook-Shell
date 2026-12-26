@@ -1,3 +1,4 @@
+import { modelsFor, routeFor } from './routes.mjs'
 import { rateLimit } from './rate.mjs'
 import { codexTurn, sessionFor, transfer, remember, textRole } from './context.mjs'
 import { spawn } from 'node:child_process'
@@ -227,27 +228,37 @@ function codexStream() {
   }
 }
 
-function execute(name, options, input, signal, probe, metered, compact, session, resumeId) {
+function execute(name, options, input, signal, probe, metered, compact, session, resumeId, route) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(cancelled())
     const failure = new Error(name + ' 调用失败，请检查 CLI 版本、登录及权限')
     const args = probe ? ['--version'] : [...programs[name].args]
-    // Optional host setting only. Never take CLI flags or model names from task content.
-    if (!probe && name === 'gemini' && process.env.AIHOOK_GEMINI_MODEL) {
-      const model = process.env.AIHOOK_GEMINI_MODEL
-      if (!/^gemini-[a-z0-9][a-z0-9.-]{0,78}$/.test(model))
-        return reject(new Error('Gemini CLI 模型名称无效'))
-      args.unshift('--model', model)
+    if (route?.model) {
+      if (name === 'gemini') args.unshift('--model', route.model)
+      if (name === 'codex') args.splice(-1, 0, '--model', route.model)
     }
+    if (name === 'codex' && route?.tier === 'light') args.splice(-1, 0, '--effort', 'low')
     const streamAnswer = metered && name === 'codex' && !probe ? codexStream() : null
     if (streamAnswer) args.splice(1, 0, '--json')
     if (compact && name === 'codex') {
+      args.unshift('-a', 'never')
       if (session) args.splice(args.indexOf('--ephemeral'), 1)
       args.splice(
         -1,
         0,
         '--disable',
         'plugins',
+        // No shell or interactive escalation in a read-only text role.
+        '--disable',
+        'goals',
+        '-c',
+        'approval_policy="never"',
+        '-c',
+        'skills.include_instructions=false',
+        '-c',
+        'skills.max_context_tokens=1',
+        '-c',
+        'project_doc_max_bytes=0',
         '--enable',
         'skip_host_skill_discovery',
         '-c',
@@ -392,6 +403,7 @@ async function run(name, input, signal, probe = false, onUsage, compact = false,
       compact,
       session,
       resumeId,
+      request?.route,
     )
     if (probe) return /\d+\.\d+\.\d+/.test(output)
     let text = output
@@ -450,6 +462,8 @@ export async function invokeCli(endpoint, request) {
   if (typeof system !== 'string' || typeof prompt !== 'string' || !prompt.trim())
     throw new Error('请提供任务文本')
   const compact = request.compactCli === true && (name === 'codex' || name === 'gemini')
+  const route = request.route ?? routeFor(modelsFor(name), request.stage, compact && request.tiered)
+  request = { ...request, route }
   const session = compact ? await sessionFor(name, request) : undefined
   const { message, id } = transfer(session, { ...request, system })
   const input = '仅作文本协作，不使用工具或读取本地文件。\n' + message

@@ -37,6 +37,52 @@ export function CompactCli({ enabled, change }: { enabled: boolean; change: (on:
     </button>
   )
 }
+
+export function TieredRouting({
+  enabled,
+  change,
+  routes,
+}: {
+  enabled: boolean
+  change: (on: boolean) => void
+  routes: string[]
+}) {
+  const label = tr('分级路由', 'Tiered routing')
+  return (
+    <button
+      className={'choice ' + (enabled ? 'on' : '')}
+      aria-label={label}
+      aria-pressed={enabled}
+      onClick={() => change(!enabled)}
+    >
+      <div>
+        <b>{label}</b>
+        <p>
+          {enabled
+            ? tr(
+                '已配置的连接用轻量模型提案，汇总和审计始终用标准模型。',
+                'Use light models for proposals where configured. Synthesis and reviews always use standard models.',
+              )
+            : tr(
+                '已关闭，提案、汇总和审计均使用标准模型。',
+                'Off. Proposals, synthesis and reviews use standard models.',
+              )}
+        </p>
+        {enabled && (
+          <p>
+            {routes.length
+              ? routes.join(' · ')
+              : tr(
+                  '本次提案未配置轻量模型，将使用标准模型。',
+                  'No light model is configured for these proposals. Standard models will be used.',
+                )}
+          </p>
+        )}
+      </div>
+      <Tick on={enabled} />
+    </button>
+  )
+}
 const modeLabel = (mode: AuditMode) =>
   mode === 'adaptive' ? tr('按需审计', 'Adaptive review') : tr('完整审计', 'Full review')
 const estimateNote = () =>
@@ -90,8 +136,8 @@ export function AuditOptions({
       <p className="muted">
         {mode === 'adaptive'
           ? tr(
-              `各自提案，${lead} 汇总。每位审计员一次核对指定成员的提案与合并稿，全体通过才完成。首轮最多 ${2 * members + 1} 次，后续每轮最多 ${members + 1} 次，修订无变化即停止。`,
-              `Each member proposes. ${lead} merges. Each reviewer checks the assigned proposal and draft together. All must approve. Up to ${2 * members + 1} calls initially and ${members + 1} per revision. Unchanged revisions stop the task.`,
+              `各自提案，${lead} 汇总。首轮交叉核对提案和合并稿，后续增量审计重点复查改动和未决意见。每版新稿都需全体通过。首轮最多 ${2 * members + 1} 次，后续每轮最多 ${members + 1} 次，修订无变化即停止。`,
+              `Each member proposes. ${lead} merges. Reviewers check proposals and the merged draft together. Incremental reviews focus on changes and open issues. Every new draft needs unanimous approval. Up to ${2 * members + 1} calls initially and ${members + 1} per revision. Unchanged revisions stop the task.`,
             )
           : tr(
               '每轮逐人讨论、交叉审计各份提案，再汇总并由全体终审。',
@@ -232,7 +278,20 @@ function requestLine(request: RequestUsage) {
   return [
     request.name,
     stage,
-    request.failed ? tr('失败', 'Failed') : request.reused ? tr('复用成功', 'Reused') : '',
+    request.tier === 'light'
+      ? tr('轻量', 'Light')
+      : request.tier === 'standard'
+        ? tr('标准', 'Standard')
+        : '',
+    request.model,
+    request.incrementalAudit && tr('增量审计', 'Incremental review'),
+    request.inFlight
+      ? tr('调用中', 'In progress')
+      : request.failed
+        ? tr('失败', 'Failed')
+        : request.reused
+          ? tr('复用成功', 'Reused')
+          : '',
     request.estimated && tr('估算', 'Estimated'),
     tokens(request),
   ]

@@ -409,6 +409,18 @@ cliTest(
         assert.deepEqual(usage[1], { inputTokens: 10112, outputTokens: 301, cachedTokens: 9134 })
         assert(initial.args.includes('--no-subagents') && initial.args.includes('--no-read-memories'))
         assert(initial.args.some((x) => x.startsWith('model_instructions_file=')))
+        for (const { args } of [initial, second]) {
+          assert.equal(args[args.indexOf('--sandbox') + 1], 'read-only')
+          assert.deepEqual(args.slice(0, 3), ['-a', 'never', 'exec'])
+          for (const flag of [
+            'skills.include_instructions=false',
+            'skills.max_context_tokens=1',
+            'project_doc_max_bytes=0',
+            'approval_policy="never"',
+            'goals',
+          ])
+            assert(args.includes(flag))
+        }
       } else {
         assert(initial.role?.includes('No tools'))
         assert.equal(usage[1].outputTokens, 1975)

@@ -1,3 +1,5 @@
+import { checkpointFor, resumeInfo, restorePool, interrupted } from './recovery.mjs'
+import { lightModels, modelsFor, routeFor } from './routes.mjs'
 import { RateLimit } from './rate.mjs'
 import { randomUUID } from 'node:crypto'
 import {
@@ -132,8 +134,9 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
     .map((f) => {
       const task = read(join(directory, f))
       if (task.status === 'running') {
+        for (const row of task.requests ?? []) delete row.inFlight
         task.status = 'failed'
-        task.error = '本地服务已中断，请重新发起任务。'
+        task.error = resumeInfo(task) ? interrupted : '本地服务已中断，请重新发起任务。'
         save(join(directory, f), task)
       }
       return head(task)
@@ -143,6 +146,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
   let running,
     storageError = ''
   let openingRoom = false
+  let closing = false
   // Pending requests may contain files or account-bound context. Keep live
   // continuations in this process only. Never deserialize them from history.
   const checkpoints = new Map()
@@ -157,7 +161,27 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
   function resume(id) {
     check(!running && !discovery.busy(), '请先等待当前任务完成或停止')
     const paused = checkpoints.get(id)
-    check(paused, '断点已失效，请重新发起任务')
+    if (!paused) {
+      check(
+        history.some((h) => h.id === id),
+        '断点已失效，请重新发起任务',
+      )
+      const saved = latest?.id === id ? latest : read(taskPath(id))
+      const info = resumeInfo(saved)
+      check(info, '断点已失效，请重新发起任务')
+      check(!info.retryAt || Date.now() >= info.retryAt, '请等待限流解除后再继续')
+      const pool = restorePool(saved, endpoints)
+      const models = routesFor(pool)
+      for (const entry of pool) if (!endpoints.some((e) => e.name === entry.name)) endpoints.push(entry)
+      const { checkpoint } = saved
+      saved.status = 'running'
+      delete saved.error
+      delete checkpoint.retryAt
+      latest = saved
+      Object.assign(lookup(history, id), head(saved))
+      persist(saved)
+      return begin(saved, pool, models, '', [], checkpoint.reference, checkpoint.recheck)
+    }
     const { task, job, info } = paused
     check(!info.retryAt || Date.now() >= info.retryAt, '请等待限流解除后再继续')
     check(
@@ -169,6 +193,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
     task.status = 'running'
     delete task.error
     latest = task
+    if (task.checkpoint) delete task.checkpoint.retryAt
     running = job
     Object.assign(lookup(history, id), head(task))
     persist(task)
@@ -246,10 +271,13 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       persist(latest)
     },
   })
+  function routesFor(pool) {
+    return new Map(pool.filter((e) => e.kind === 'cli').map((e) => [e.id, modelsFor(e.model)]))
+  }
   function launch(data) {
     check(!running, '请先等待当前任务完成或停止')
-    const { mode, participants: input, skillIds = [], compactCli = false } = data
-    check(typeof compactCli === 'boolean')
+    const { mode, participants: input, skillIds = [], compactCli = false, tiered = false } = data
+    check(typeof compactCli === 'boolean' && typeof tiered === 'boolean')
     const previous = data.parentId ? loadTask(data.parentId) : null
     if (previous) check(previous.mode === mode && previous.result, '无法使用这条历史记录')
     const recheck = data.recheck === true ? eligibleDraft(previous) : undefined
@@ -317,8 +345,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       final,
       text,
     }))
-    const id = randomUUID(),
-      controller = new AbortController()
+    const id = randomUUID()
     const task = {
       id,
       title,
@@ -330,6 +357,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         tokenBudget,
         callBudget,
         compactCli,
+        tiered: compactCli && tiered,
         usage: emptyUsage(),
         requests: [],
       }),
@@ -350,9 +378,6 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       reviewOrigin: recheck ? (previous.reviewOrigin ?? previous.recheckOf ?? previous.id) : undefined,
       ...(recheck?.amended && { amended: true }),
     }
-    save(taskPath(id), task)
-    latest = task
-    history.unshift(head(task))
     const extra = selected
       .map((s) =>
         language === 'en'
@@ -364,17 +389,66 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       )
       .join('')
     const reference = !recheck ? taskReference(previous, incremental) : undefined
-    const connections = [...new Set(participants.flatMap((m) => [m.id, m.auditorId]))]
+    const ids = new Set(participants.flatMap((m) => [m.id, m.auditorId]))
+    const crew = pool.filter((e) => ids.has(e.id))
+    const models = routesFor(crew)
+    task.checkpoint = checkpointFor(task, crew, models, reference, recheck)
+    save(taskPath(id), task)
+    latest = task
+    history.unshift(head(task))
+    return begin(task, crew, models, extra, attachments, reference, recheck)
+  }
+  function begin(task, pool, models, extra, attachments, reference, recheck) {
+    const {
+      id,
+      language,
+      mode,
+      title,
+      prompt,
+      participants,
+      handoff,
+      discussion,
+      maxRounds,
+      compactCli,
+      auditMode,
+      tokenBudget,
+      callBudget,
+      tiered,
+      checkpoint,
+    } = task
+    const controller = new AbortController()
+    const connections = pool.map((p) => endpoints.find((e) => e.name === p.name)?.id ?? p.id)
+    const attempts = new Map()
     const promise = runTask({
+      route: (id, stage) => routeFor(models.get(id), stage, tiered),
+      recovery: checkpoint && {
+        done: checkpoint.done,
+        overhead: checkpoint.overhead,
+        events: task.events.slice(),
+        start({ key }, { id, ...row }) {
+          checkpoint.inflight[key] = id
+          const pending = { name: lookup(pool, id).name, ...row, inFlight: true }
+          task.requests.push(pending)
+          attempts.set(key, pending)
+          // Persist the reservation before starting a potentially billable turn.
+          save(taskPath(task.id), task)
+        },
+      },
       pause:
         mode === 'live'
           ? async (failed, signal) => {
               signal.throwIfAborted()
               const names = failed.map((f) => lookup(pool, f.id).name)
               const retryAt = Math.max(...failed.map((f) => f.retryAt || 0)) || undefined
+              if (checkpoint) checkpoint.retryAt = retryAt
               if (checkpoints.size >= 4 || retryAt > Date.now() + checkpointTTL) throw new RateLimit()
               const ready = Promise.withResolvers()
-              const info = { failed: names, saved: task.requests.filter((r) => !r.failed).length, retryAt }
+              const info = {
+                ...(checkpoint && { persistent: true }),
+                failed: names,
+                saved: task.requests.filter((r) => !r.failed).length,
+                retryAt,
+              }
               const timer = setTimeout(() => void discard(id), checkpointTTL)
               timer.unref()
               checkpoints.set(id, { task, job: running, info, connections, timer, ready })
@@ -392,8 +466,20 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
               }
             }
           : undefined,
-      record({ id, ...row }) {
-        task.requests.push({ name: lookup(pool, id).name, ...row })
+      record({ id, ...row }, { key }, text) {
+        if (!checkpoint) {
+          task.requests.push({ name: lookup(pool, id).name, ...row })
+          return
+        }
+        if (task.status !== 'running') return
+        const attempt = attempts.get(key)
+        delete attempt.inFlight
+        Object.assign(attempt, row)
+        if (!row.failed) {
+          checkpoint.done[key] = text
+          delete checkpoint.inflight[key]
+        }
+        persist(task)
       },
       auditMode,
       tokenBudget,
@@ -415,6 +501,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       emit: (event) => {
         task.events.push({ ...event, time: Date.now() })
         if (event.kind === 'review') task.pending = pendingReviews(task)
+        if (checkpoint) persist(task)
       },
       async invoke({
         id,
@@ -428,6 +515,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         onUsage,
         onTransfer,
         reusable,
+        route,
         systemPrefix,
       }) {
         const endpoint = lookup(pool, id)
@@ -443,7 +531,8 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
             onUsage,
             onTransfer,
             compactCli,
-            reusable,
+            reusable: reusable && route?.tier !== 'light',
+            route,
             systemPrefix,
             prompt,
             attachments,
@@ -461,13 +550,23 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         }
       },
     })
-      .then((result) => Object.assign(task, result))
+      .then((result) => {
+        delete task.checkpoint
+        Object.assign(task, result)
+      })
       .catch((error) => {
         if (task.status === 'failed' && controller.signal.aborted) return
+        if (checkpoint && ((closing && controller.signal.aborted) || error instanceof RateLimit)) {
+          task.status = 'failed'
+          task.error = controller.signal.aborted ? interrupted : error.message
+          return
+        }
+        delete task.checkpoint
         task.status = controller.signal.aborted ? 'cancelled' : 'failed'
         if (task.status === 'failed') task.error = error.message.slice(0, 500)
       })
       .finally(() => {
+        for (const row of attempts.values()) delete row.inFlight
         Object.assign(lookup(history, id), head(task))
         persist(task)
         if (running?.id === id) running = undefined
@@ -488,19 +587,20 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
   }
   function loadTask(id) {
     const task = !id || id === latest?.id ? latest : read(taskPath(lookup(history, id).id))
-    return (
-      task && {
-        ...task,
-        pending: task.pending ?? pendingReviews(task),
-        resume: checkpoints.get(task.id)?.info,
-        ...(eligibleDraft(task) && { canRecheck: true }),
-      }
-    )
+    if (!task) return null
+    const { checkpoint, ...visible } = task
+    return {
+      ...visible,
+      pending: task.pending ?? pendingReviews(task),
+      resume: checkpoints.get(task.id)?.info ?? resumeInfo(task),
+      ...(eligibleDraft(task) && { canRecheck: true }),
+    }
   }
   async function route(method, url, data, signal) {
     if (method === 'GET' && url.pathname === '/api/state')
       return {
         endpoints: endpoints.map(cleanEndpoint),
+        lightModels: lightModels(),
         skills,
         history,
         task: loadTask(url.searchParams.get('id')),
@@ -671,6 +771,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
   return {
     handle,
     async close() {
+      closing = true
       running?.controller.abort()
       await running?.promise
       await Promise.all([...checkpoints.keys()].map(discard))

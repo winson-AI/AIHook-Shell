@@ -164,3 +164,64 @@ test('a restart during confirmation refreshes an expired checkpoint without send
   await expect(button(page, '恢复任务')).toHaveCount(0)
   expect(attempts).toBe(1)
 })
+
+test('persistent CLI recovery restores a pending connection only with explicit confirmation after restart', async ({
+  page,
+}) => {
+  const { task, posts } = await pausedTask(page)
+  task.resume.persistent = true
+  await page.reload()
+  await button(page, '恢复任务').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('以明文保存在本机')
+  await expect(dialog).not.toContainText('30 分钟')
+  await expect(dialog).not.toContainText('重启本地服务会清除')
+  await button(dialog, '关闭').click()
+  task.resume.restarted = true
+  task.participants = ['Codex', 'Gemini'].map((name, i) => ({
+    id: name,
+    name,
+    role: 'Reviewer',
+    auditorName: i ? 'Codex' : 'Gemini',
+    auditorId: i ? 'Codex' : 'Gemini',
+  }))
+  await page.reload()
+  await expect(page.locator('.retry-notice')).toContainText('待补发 · Gemini')
+  await button(page, '恢复任务').click()
+  await expect(dialog).toContainText('核对本机 CLI 登录账号')
+  await expect(dialog).toContainText('将还原的连接 · Codex、Gemini')
+  await expect(dialog).toContainText('按原模型绑定自动还原连接')
+  await expect(dialog).toContainText('仅补发失败或未完成的请求')
+  await expect(dialog).toContainText('计入原任务预算')
+  await expect(dialog).not.toContainText('30 分钟')
+  expect(posts).toEqual([])
+  await button(dialog, '确认恢复').click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('.retry-notice')).toHaveCount(0)
+  expect(posts).toEqual([{ path: '/api/resume', body: { id: 'paused-task' } }])
+})
+
+test('a restart between stages continues at the next step without inventing failed agents', async ({
+  page,
+}) => {
+  const { task, posts } = await pausedTask(page)
+  task.resume = { persistent: true, restarted: true, saved: 2, failed: [] }
+  task.error = 'Interrupted'
+  await page.locator('.language-quick select').selectOption('en')
+  await page.reload()
+  await page.setViewportSize({ width: 360, height: 720 })
+  await expect(page.locator('.retry-notice')).toContainText('Continue from the next step')
+  await button(page, 'Resume task').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('2 responses saved')
+  await expect(dialog).toContainText('Check the accounts')
+  await expect(dialog).toContainText('original CLI connections')
+  await expect(dialog).toContainText('plain-text checkpoint')
+  await expect(dialog).not.toContainText('30 minutes')
+  await expect(dialog).not.toContainText('To retry')
+  await expect(button(dialog, 'Confirm recovery')).toBeEnabled()
+  expect(
+    await dialog.locator('.dialog-content').evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1)
+  expect(posts).toEqual([])
+})

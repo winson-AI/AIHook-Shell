@@ -1,6 +1,6 @@
 # AIHook Shell · 通用多智能体协作工作台
 
-[English](README.en.md) · **[下载 v0.8.0 · GitHub Release](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.8.0)** · [安装说明](#下载与安装) · [切换语言](#切换语言)
+[English](README.en.md) · **[下载 v0.9.0 · GitHub Release](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.9.0)** · [安装说明](#下载与安装) · [切换语言](#切换语言)
 
 让 **2 到 6 个智能体** 共同完成一项任务。不同服务商、不同账号的智能体可以和本地模型一起提案、讨论和修订。每位成员都有独立审计员，最终方案和审计记录均可导出。
 
@@ -16,18 +16,18 @@ https://github.com/user-attachments/assets/40b6d4c6-1f78-44b3-b9c6-60689da8b923
 
 在电脑上启动工作台即可组织协作。手机端「AIHook 附近」可加入电脑主持的语音通话，也能向电脑上共享的本地模型提问。桌面和手机均支持简体中文与英文。
 
-**升级提示**　v0.8.0 更新桌面工作台。下方五个移动端文件沿用 v0.5.0 的原始文件名和内容，已有该版客户端的用户无需重装。
+**升级提示**　v0.9.0 更新桌面工作台。下方五个移动端文件沿用 v0.5.0 的原始文件名和内容，已有该版客户端的用户无需重装。
 
-| 平台 | 下载 v0.8.0 | 安装与启动 |
+| 平台 | 下载 v0.9.0 | 安装与启动 |
 | --- | --- | --- |
-| macOS | [Apple 芯片](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/AIHook-Shell-0.8.0-macOS-arm64.zip) · [Intel](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/AIHook-Shell-0.8.0-macOS-x64.zip) | 完整解压，双击 `AIHook.command`。 |
-| Windows | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/AIHook-Shell-0.8.0-Windows-x64.zip) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/AIHook-Shell-0.8.0-Windows-arm64.zip) | 选择「全部解压」，在解压目录双击 `AIHook.cmd`。 |
-| Linux（glibc） | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/AIHook-Shell-0.8.0-Linux-x64.tar.gz) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/AIHook-Shell-0.8.0-Linux-arm64.tar.gz) | 解压后在目录中打开终端，运行 `./AIHook.sh`。 |
-| Android 8.0+ | [正式签名通用 APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/AIHook-Nearby-0.5.0-Android.apk) | 在手机打开 APK，按提示安装「AIHook 附近」。旧调试版签名不同，如遇冲突先备份再卸载旧版。[安装与升级](mobile/android/README.md) |
-| HarmonyOS 6.0.1+ | [DevEco 工程 ZIP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/AIHook-Nearby-0.5.0-HarmonyOS-Project.zip) · [未签名 HAP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/AIHook-Nearby-0.5.0-HarmonyOS-unsigned.hap) | **需要签名，无法直接安装。** 解压工程，用 DevEco Studio 为目标手机配置签名并运行。HAP 仅供已有签名环境的开发者使用。[签名与安装](mobile/harmony/README.md) |
-| iOS / iPadOS 17+ | [Xcode 工程](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/AIHook-Nearby-0.5.0-iOS-Project.zip) · [模拟器应用](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/AIHook-Nearby-0.5.0-iOS-Simulator.zip) | 真机需在 Xcode 签名。模拟器包只适用于 Mac 上的 iOS 模拟器。[安装指南](mobile/ios/README.md) |
+| macOS | [Apple 芯片](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.9.0/AIHook-Shell-0.9.0-macOS-arm64.zip) · [Intel](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.9.0/AIHook-Shell-0.9.0-macOS-x64.zip) | 完整解压，双击 `AIHook.command`。 |
+| Windows | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.9.0/AIHook-Shell-0.9.0-Windows-x64.zip) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.9.0/AIHook-Shell-0.9.0-Windows-arm64.zip) | 选择「全部解压」，在解压目录双击 `AIHook.cmd`。 |
+| Linux（glibc） | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.9.0/AIHook-Shell-0.9.0-Linux-x64.tar.gz) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.9.0/AIHook-Shell-0.9.0-Linux-arm64.tar.gz) | 解压后在目录中打开终端，运行 `./AIHook.sh`。 |
+| Android 8.0+ | [正式签名通用 APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.9.0/AIHook-Nearby-0.5.0-Android.apk) | 在手机打开 APK，按提示安装「AIHook 附近」。旧调试版签名不同，如遇冲突先备份再卸载旧版。[安装与升级](mobile/android/README.md) |
+| HarmonyOS 6.0.1+ | [DevEco 工程 ZIP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.9.0/AIHook-Nearby-0.5.0-HarmonyOS-Project.zip) · [未签名 HAP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.9.0/AIHook-Nearby-0.5.0-HarmonyOS-unsigned.hap) | **需要签名，无法直接安装。** 解压工程，用 DevEco Studio 为目标手机配置签名并运行。HAP 仅供已有签名环境的开发者使用。[签名与安装](mobile/harmony/README.md) |
+| iOS / iPadOS 17+ | [Xcode 工程](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.9.0/AIHook-Nearby-0.5.0-iOS-Project.zip) · [模拟器应用](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.9.0/AIHook-Nearby-0.5.0-iOS-Simulator.zip) | 真机需在 Xcode 签名。模拟器包只适用于 Mac 上的 iOS 模拟器。[安装指南](mobile/ios/README.md) |
 
-[SHA-256 校验清单](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.8.0/SHA256SUMS.txt) · [所有版本与更新说明](https://github.com/winson-AI/AIHook-Shell/releases)
+[SHA-256 校验清单](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.9.0/SHA256SUMS.txt) · [所有版本与更新说明](https://github.com/winson-AI/AIHook-Shell/releases)
 
 桌面启动器未经 Apple 公证或 Windows 代码签名。首次打开前可用 `shasum -a 256 文件名`（macOS）、`Get-FileHash 文件名`（PowerShell）或 `sha256sum 文件名`（Linux）与校验清单比对。若受系统限制，请参阅 [Apple 的打开应用说明](https://support.apple.com/zh-cn/102445) 或[从源码启动](#从源码启动)。
 
@@ -88,14 +88,20 @@ https://github.com/user-attachments/assets/40b6d4c6-1f78-44b3-b9c6-60689da8b923
 
 - 「启动成功」说明版本命令正常退出，不表示账号已登录。有直接适配器的 CLI 可点「添加」。被标为「仅检测」的 CLI 若要加入团队，需另接兼容的 API 或 A2A。
 - 「本地模型」只列出具有本机权重的候选项，并跳过云端标签及重复运行器。展开一项再点击「报到」，会实际加载模型并请求固定口令。收到约定的回复后才标为「已响应」。大模型可能需要大量内存，请按需选择。
-- 在检测结果中添加模型后，以本机 Ollama 原生接口执行协作。选择两个模型即可在不配置云端账号的情况下体验提案和互审。扫描和连接列表仅保留在本次服务进程中。
+- 在检测结果中添加模型后，以本机 Ollama 原生接口执行协作。选择两个模型即可在不配置云端账号的情况下体验提案和互审。Ollama 扫描结果和连接仅保留在本次服务进程中。
 - 按需启动本机服务可运行 `OLLAMA_HOST=127.0.0.1:11434 OLLAMA_NO_CLOUD=1 ollama serve`。如果默认端口已有服务，请勿重复启动。
 
 ## 发起一次真实协作
 
-同题实测中，5 次成功调用的实际用量从 **70,503 降到 39,261 tokens**，减少 44.3%。[逐次用量与恢复说明](docs/connectors.md#精简-cli-上下文和限流恢复)
+**v0.9.0 分级路由。** 工作台进一步精简 Codex 的固定上下文。可在启动工作台的主机上设置 `AIHOOK_CODEX_LIGHT_MODEL` 或 `AIHOOK_GEMINI_LIGHT_MODEL`。启用「分级路由」后，只有初始提案使用对应的轻量模型。未配置的连接使用标准模型。汇总和审计始终使用标准模型。
 
-**v0.8.0 支持精简 CLI 上下文和复用会话。** 同一任务内，支持会话复用的 CLI 可接收后续指令，减少重复发送的背景信息。遇到临时限流时，可在限制解除后从可用断点继续，沿用已完成的工作。账号余额或 token 耗尽时仍会停止任务。
+**增量审计。** 同一审计员连续复核时，若改动可以完整还原且比全文更短，工作台可只传送差异。审计员仍须独立核对整份新稿，重新表决。
+
+**跨重启恢复。** 仅限 Codex 与 Gemini CLI 各一人的纯文本任务，不能含附件或技能。进度以明文保存在本机，断点不保存登录凭据。重启后请核对两个 CLI 的登录账号和原模型配置，再点击「恢复任务」并手动确认。遇到临时限流时须等限制解除。余额或 token 耗尽仍会终止任务。[CLI 上下文与限流恢复](docs/connectors.md#精简-cli-上下文和限流恢复)
+
+**Codex 与 Gemini CLI 同题实测。** 对比 v0.8.0 归档与 v0.9.0 本次运行，各计 5 次成功调用。含缓存的总用量从 **39,261 降至 28,451 tokens（减少 27.53%）**，其中 Codex 从 30,264 降至 19,709。扣除缓存后，两个 CLI 的总用量从 27,183 降至 25,763（减少 5.22%）。
+
+v0.8.0 另有 1 次失败请求，估算为 2,977 tokens，已排除。v0.9.0 没有失败请求，首轮即通过。两版各取一次运行，模型配置有变化，不能据此推算费用降幅。增量复审和限流后跨重启恢复使用模拟 CLI 验证。
 
 **默认按需审计。** 成员独立提案，首位成员汇总。每位审计员在同一次终审中交叉检查提案和合并稿。所有审计员都通过同一稿件，任务才算完成。有异议时只修改合并稿，再交全体复核。若稿件未变，工作台停止重复复核并保留待办意见。
 
@@ -130,7 +136,7 @@ https://github.com/user-attachments/assets/40b6d4c6-1f78-44b3-b9c6-60689da8b923
 ## 数据与权限
 
 - 桌面工作台只监听本机回环地址。局域网任务进度共享使用独立的明文 HTTP 端口，限时 15 分钟，只在可信网络启用。持有配对链接的人可看到最新任务标题（提示词前 36 字）、成员名及阶段摘要。新任务也会切换到共享页。设备留言仅进入记录，不自动作为模型指令。
-- API 密钥和连接配置仅驻留当前服务进程，重启后需要重新添加。本机 CLI 可以读取自己的登录状态和配置，请只使用可信程序。
+- API 密钥仅驻留当前服务进程。符合条件的断点会保存 CLI 连接名称、标识和模型配置，确认恢复时自动还原对应连接。其他连接需在重启后重新添加。本机 CLI 可以读取自己的登录状态和配置，请只使用可信程序。
 - 便携版默认使用主目录下的 `.aihook-shell/`，源码启动默认使用项目下的 `.aihook/`，可通过环境变量 `AIHOOK_DATA` 指定。任务、消息、技能及审计记录为本机明文 JSON。附件原文件不单独保存，但文件名及模型引用的内容可能进入记录。用「历史」和「工具库」分别删除记录和技能。
 - 真实任务会将输入、选定技能与协作材料发送至所选连接。请勿在任务中粘贴密钥。不同团队可使用不同数据目录。
 
@@ -154,7 +160,7 @@ npm start
 
 - `npm test` 运行服务端单元和集成测试。测试使用临时目录、回环服务和 CLI 替身。
 - `npm run build && npm run test:ui` 使用已安装的 Chrome 运行 Playwright 浏览器测试，默认测试端口为 4388。测试使用临时数据目录，不会使用真实模型账号或设备。
-- 在 macOS 或 Linux 用 `npm run build && python3 scripts/package-desktop.py` 生成桌面便携包。脚本从 Node.js 官网下载六种运行时并校验 SHA-256，产物位于 `.aihook/release-v0.8.0/assets/`。
+- 在 macOS 或 Linux 用 `npm run build && python3 scripts/package-desktop.py` 生成桌面便携包。脚本从 Node.js 官网下载六种运行时并校验 SHA-256，产物位于 `.aihook/release-v0.9.0/assets/`。
 - 如需包含源码的本地开发包，先准备 Android 调试 APK，再运行 `npm run build && python3 scripts/package.py`。脚本只收录项目源代码、说明、静态页面、移动端项目、调试 APK 和桌面生产依赖。鸿蒙工程仅附未配置签名的模板，本机调试 HAP、开发证书和自检音频不随包分发。
 
 界面图标包含 [Lobe Icons](https://github.com/lobehub/lobe-icons) 和 [Lucide](https://lucide.dev/)。第三方开源许可见 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)。

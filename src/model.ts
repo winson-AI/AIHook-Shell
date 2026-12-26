@@ -74,6 +74,10 @@ export type Usage = {
 export type RequestUsage = {
   name: string
   stage: string
+  tier?: 'light' | 'standard'
+  incrementalAudit?: boolean
+  inFlight?: boolean
+  model?: string
   inputTokens: number
   outputTokens: number
   cachedTokens: number
@@ -98,7 +102,13 @@ export type Task = RecordHead & {
   discussion?: Discussion
   compactCli?: boolean
   requests?: RequestUsage[]
-  resume?: { failed: string[]; saved: number; retryAt?: number }
+  resume?: {
+    failed: string[]
+    saved: number
+    retryAt?: number
+    persistent?: boolean
+    restarted?: boolean
+  }
   prompt: string
   participants: Agent[]
   events: Log[]
@@ -132,6 +142,7 @@ export type NearbyState =
     }
 export type Snapshot = {
   nearby?: NearbyState
+  lightModels?: { codex?: string; gemini?: string }
   endpoints: Endpoint[]
   skills: Skill[]
   session: Session

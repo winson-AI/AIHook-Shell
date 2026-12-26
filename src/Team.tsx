@@ -258,8 +258,8 @@ export function RoundsPanel({
       <p className="muted">
         {mode === 'live'
           ? tr(
-              '提交时可设置预算和审计方式。默认按需审计，在同一次审阅中核对提案和合并稿。完整审计保留逐人讨论和分轮复核。两种方式都需全体终审通过。',
-              'Set budgets and review mode before sending. Adaptive review checks each proposal together with the merged draft. Full review keeps individual replies and separate checks. Both require unanimous final approval.',
+              '提交时可设置预算和审计方式。按需审计默认对修订稿做增量复查，重点核对改动和未决意见。完整审计保留逐人讨论和分轮复核。每版新稿都需全体终审通过。',
+              'Set budgets and review mode before sending. Adaptive review focuses subsequent checks on changes and open issues. Full review keeps individual replies and separate checks. Every new draft needs unanimous final approval.',
             )
           : tr(
               '每轮先交叉讨论，再由指定审计员核对证据。汇总稿还会接受终审。任一项未通过会进入修订，达到上限后保留草稿并标记待复核。',

@@ -499,6 +499,8 @@ export async function runTask({
   usage = emptyUsage(),
   pause,
   record,
+  recovery,
+  route,
   tokenBudget,
   callBudget,
   systemPrefix = '',
@@ -547,13 +549,15 @@ export async function runTask({
   const demo = mode === 'demo' ? demoScript(task, team, maxRounds, english) : null
   if (!['adaptive', 'full'].includes(auditMode)) throw new Error('无效的审计方式')
   const adaptive = !demo && (recheck ? !!recheck.packet.adaptive : auditMode === 'adaptive')
-  const request = !demo && metered(invoke, usage, { tokenBudget, callBudget, pause, record })
+  const request = !demo && metered(invoke, usage, { tokenBudget, callBudget, pause, record, recovery })
   let workingText = recheck?.text ?? ''
   const local = new AbortController()
   const signal = external ? AbortSignal.any([external, local.signal]) : local.signal
   signal.throwIfAborted()
   let round = 1
-  let sequence = 0
+  const previous = recovery?.events ?? []
+  const numberOf = (event) => Number(event.messageId?.slice(1)) || 0
+  let sequence = Math.max(0, ...previous.map(numberOf))
   let previousFinal
   const reviewEvents = []
   const outstanding = () => pendingReviews({ participants: team, events: reviewEvents, handoff })
@@ -563,14 +567,35 @@ export async function runTask({
   const conversations = team.map(() => ({ author: { scope }, reviewer: { scope } }))
   function send(stage, kind, text, member, extra = {}) {
     signal.throwIfAborted()
-    const messageId = member ? 'm' + ++sequence : undefined
+    // Replies can arrive in a different order during replay. Keep the
+    // original IDs so issue references and the order of checkIds are stable.
+    const saved = previous.find(
+      (e) =>
+        e.stage === stage &&
+        e.kind === kind &&
+        e.round === round &&
+        e.agentId === member?.id &&
+        !!e.final === !!extra.final &&
+        (kind !== 'status' || e.text === text),
+    )
+    const messageId = saved?.messageId ?? (member ? 'm' + ++sequence : undefined)
     const event = { stage, kind, round, text, ...(member && { agentId: member.id, messageId }), ...extra }
     if (kind === 'review') {
-      if (event.verdict === 'revise') event.issueId = 'R' + sequence
+      if (event.verdict === 'revise') event.issueId = 'R' + messageId.slice(1)
       reviewEvents.push(event)
+      if (previous.length) reviewEvents.sort((a, b) => numberOf(a) - numberOf(b))
     }
     if (stage === 'synthesis' && kind === 'message') workingText = text
-    emit(event)
+    if (saved) {
+      if (
+        saved.text !== event.text ||
+        saved.replyTo !== event.replyTo ||
+        saved.verdict !== event.verdict ||
+        saved.issueId !== event.issueId ||
+        JSON.stringify(saved.checked) !== JSON.stringify(event.checked)
+      )
+        throw new Error('断点记录不一致，请重新发起任务')
+    } else emit(event)
     return messageId
   }
   async function ask(stage, i, context = {}) {
@@ -685,6 +710,8 @@ export async function runTask({
       }
       answer = await request({
         id,
+        key: [round, stage, i, context.final ? 1 : 0].join('/'),
+        route: route?.(id, stage),
         system: systemPrefix + system,
         systemPrefix,
         reusable:
