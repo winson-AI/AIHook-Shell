@@ -34,14 +34,13 @@ export function Rich({ text }: { text: string }) {
     </Suspense>
   )
 }
-const speaker = (event: Log, member?: Agent) =>
-  event.amended
-    ? tr('提交的修订稿', 'Submitted revision')
-    : event.kind !== 'review'
-      ? member?.name
-      : event.replyError
-        ? tr('本地校验', 'Local check')
-        : member?.auditorName
+function speaker(event: Log, member?: Agent) {
+  if (event.localDraft) return 'Ollama · ' + event.localDraft
+  if (event.cacheAuthor) return event.cacheAuthor
+  if (event.amended) return tr('提交的修订稿', 'Submitted revision')
+  if (event.kind !== 'review') return member?.name
+  return event.replyError ? tr('本地校验', 'Local check') : member?.auditorName
+}
 
 const verdict = (event: Log) =>
   event.verdict === 'pass'
@@ -49,6 +48,9 @@ const verdict = (event: Log) =>
     : tr('需修订', 'Revise') + (event.issueId ? ' · ' + event.issueId : '')
 
 function stageLabel(event: Log) {
+  if (event.cacheHit)
+    return event.cacheAuthor ? tr('缓存修订稿', 'Cached revision') : tr('缓存初稿', 'Cached draft')
+  if (event.localDraft) return tr('本地预审', 'Local preflight')
   if (event.kind === 'feedback') return tr('外部反馈', 'Device feedback')
   if (event.stage === 'debate' && (event.reply || event.replyError))
     return tr('定向讨论', 'Focused discussion')
@@ -58,6 +60,8 @@ function stageLabel(event: Log) {
 }
 
 function replyLabel(event: Log) {
+  if (event.cacheHit) return tr('共享缓存命中', 'Shared cache hit')
+  if (event.localDraft) return ''
   if (event.reused) return tr('提案一致，直接采用', 'Identical proposals reused')
   if (event.replyError) return tr('回复未通过校验', 'Invalid reply')
   if (event.reply?.adopted) return tr('原文采纳', 'Adopted in full')
@@ -78,7 +82,9 @@ function describeEvent(task: Task, event: Log) {
   return [
     tr('第 ', 'Round ') + event.round + tr(' 轮', ''),
     event.kind === 'review' && event.replyError ? '' : stageLabel(event),
-    event.kind === 'review' ? author + ' → ' + member?.name : author,
+    event.kind === 'review'
+      ? author + ' → ' + (task.preflightModel ? tr('候选稿', 'Draft') : member?.name)
+      : author,
     event.kind === 'review' ? verdict(event) : replyLabel(event),
   ]
     .filter(Boolean)
@@ -128,16 +134,23 @@ function carriedIssues(task: Task) {
   return task.parentTitle || task.handoff?.length ? task.handoff : undefined
 }
 
+function previousLabel(event: Log) {
+  if (event.cacheHit) return tr('缓存稿', 'Cached draft')
+  return tr(event.localDraft ? '本地初稿' : '本人上一稿', 'Previous draft')
+}
+
 function auditReport(task: Task) {
   // Number the actual messages once so all reviewers can refer to the same draft.
   const linked = task.events.some((e) => e.replyTo)
-  const entries = task.events.filter((e) => e.kind === 'review' || (linked && e.kind === 'message'))
+  const entries = task.events.filter(
+    (e) => e.kind === 'review' || ((linked || e.localDraft || e.cacheHit) && e.kind === 'message'),
+  )
   const rows = entries.map((e, index) => {
     const source = e.replyTo ? entries.findIndex((item) => item.messageId === e.replyTo) : -1
     const previous = e.previousId ? entries.findIndex((item) => item.messageId === e.previousId) : -1
     return [
       '## #' + (index + 1) + ' · ' + describeEvent(task, e) + ' · ' + clock(e.time),
-      previous >= 0 && tr('本人上一稿 #', 'Previous draft #') + (previous + 1),
+      previous >= 0 && previousLabel(entries[previous]) + ' #' + (previous + 1),
       source >= 0 && tr('原文 #', 'Source #') + (source + 1),
       checkedLabel(e),
       e.reply && !e.replyError && '> ' + e.reply.quote.replace(/\n/g, '\n> '),
@@ -246,7 +259,7 @@ function ThreadHistory({ task, event }: { task: Task; event: Log }) {
       {[...earlier, ...later].map((item) => (
         <section key={item.messageId}>
           <b>
-            {item.messageId === event.previousId && tr('本人上一稿 · ', 'Previous draft · ')}
+            {item.messageId === event.previousId && previousLabel(item) + ' · '}
             {describeEvent(task, item)}
           </b>
           <ReplyEvidence event={item} />
@@ -294,12 +307,12 @@ export function EventItem({
         )}
       </div>
       <div className="event-content">
-        <div className="event-title">
+        <div className={'event-title' + (event.localDraft || event.cacheHit ? ' local-draft' : '')}>
           <strong>{feedback ? tr('设备留言', 'Device note') : name}</strong>
           {review ? (
             <small className={failed ? 'warn' : 'ok'}>{verdict(event)}</small>
           ) : (
-            !feedback && <small>{member?.role}</small>
+            !feedback && !event.localDraft && !event.cacheHit && <small>{member?.role}</small>
           )}
           <time>{clock(event.time)}</time>
         </div>
@@ -311,7 +324,8 @@ export function EventItem({
               : event.replyError
                 ? tr('校验', 'Check')
                 : tr('审计', 'Audit')}{' '}
-            {member?.name} {tr('· 第', '· Round')} {event.round} {tr('轮', '')}
+            {task?.preflightModel ? tr('候选稿', 'Draft') : member?.name} {tr('· 第', '· Round')}{' '}
+            {event.round} {tr('轮', '')}
           </div>
         )}
         {label && (

@@ -98,6 +98,12 @@ export function ResumeConfirmation({
               {tr('将还原的连接', 'Connections to restore')} · {connections.join(tr('、', ', '))}
             </p>
           )}
+          {task.preflightModel && (
+            <p>
+              {tr('请保持原本地预审模型', 'Keep the original local preflight model')} · Ollama ·{' '}
+              {task.preflightModel}
+            </p>
+          )}
           {restarted && (
             <p className="warn">
               {tr(

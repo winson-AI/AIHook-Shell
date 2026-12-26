@@ -87,3 +87,20 @@
     padding-inline: 10px;
   }
 }
+.preflight-rules {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 13px;
+}
+.preflight-rules .budget-options {
+  margin-top: 8px;
+}
+.preflight-rules label.row {
+  font-size: 13px;
+}
+.event-title.local-draft {
+  height: auto;
+  min-height: 23px;
+  overflow-wrap: anywhere;
+}

@@ -1,3 +1,12 @@
+import {
+  configError,
+  preflightModel,
+  localId,
+  localKey,
+  prepare,
+  sharedContexts,
+  validateRules,
+} from './preflight.mjs'
 import { checkpointFor, resumeInfo, restorePool, interrupted } from './recovery.mjs'
 import { lightModels, modelsFor, routeFor } from './routes.mjs'
 import { RateLimit } from './rate.mjs'
@@ -150,6 +159,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
   // Pending requests may contain files or account-bound context. Keep live
   // continuations in this process only. Never deserialize them from history.
   const checkpoints = new Map()
+  const cache = sharedContexts()
   async function discard(id) {
     const paused = checkpoints.get(id)
     if (!paused) return
@@ -171,6 +181,8 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       check(info, '断点已失效，请重新发起任务')
       check(!info.retryAt || Date.now() >= info.retryAt, '请等待限流解除后再继续')
       const pool = restorePool(saved, endpoints)
+      if (saved.preflightModel)
+        check(saved.preflightModel === preflightModel(), '预审模型已变更，请重新开始任务。')
       const models = routesFor(pool)
       for (const entry of pool) if (!endpoints.some((e) => e.name === entry.name)) endpoints.push(entry)
       const { checkpoint } = saved
@@ -244,7 +256,13 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         .map((e) => {
           const member = latest.participants.find((p) => p.id === e.agentId)
           return {
-            agent: e.verdict ? (e.replyError ? 'AIHook' : member.auditorName) : member?.name || 'AIHook',
+            agent: e.localDraft
+              ? 'Ollama'
+              : e.verdict
+                ? e.replyError
+                  ? 'AIHook'
+                  : member.auditorName
+                : member?.name || 'AIHook',
             text: stages[e.stage] + (e.verdict ? (e.verdict === 'pass' ? '通过' : '需修订') : ''),
           }
         })
@@ -393,6 +411,27 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
     const crew = pool.filter((e) => ids.has(e.id))
     const models = routesFor(crew)
     task.checkpoint = checkpointFor(task, crew, models, reference, recheck)
+    const { preflight = false, sharedCache = preflight } = data
+    check(
+      typeof preflight === 'boolean' &&
+        typeof sharedCache === 'boolean' &&
+        (preflight || (!sharedCache && data.rules === undefined)),
+      configError,
+    )
+    if (preflight) {
+      const model = preflightModel()
+      check(
+        model && !recheck && auditMode === 'adaptive' && compactCli && task.checkpoint && crew.length === 2,
+        configError,
+      )
+      Object.assign(task, {
+        preflightModel: model,
+        sharedCache,
+        rules: validateRules(data.rules),
+        tiered: false,
+        cacheHit: false,
+      })
+    }
     save(taskPath(id), task)
     latest = task
     history.unshift(head(task))
@@ -419,138 +458,202 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
     const controller = new AbortController()
     const connections = pool.map((p) => endpoints.find((e) => e.name === p.name)?.id ?? p.id)
     const attempts = new Map()
-    const promise = runTask({
-      route: (id, stage) => routeFor(models.get(id), stage, tiered),
-      recovery: checkpoint && {
-        done: checkpoint.done,
-        overhead: checkpoint.overhead,
-        events: task.events.slice(),
-        start({ key }, { id, ...row }) {
-          checkpoint.inflight[key] = id
-          const pending = { name: lookup(pool, id).name, ...row, inFlight: true }
-          task.requests.push(pending)
-          attempts.set(key, pending)
-          // Persist the reservation before starting a potentially billable turn.
-          save(taskPath(task.id), task)
+    let preflight
+    const displayName = (id) => (id === localId ? 'Ollama' : lookup(pool, id).name)
+    async function local(work) {
+      try {
+        return await work()
+      } catch (err) {
+        if (err.message === quotaMessage) void nearby.stop()
+        if (err instanceof TypeError || err instanceof SyntaxError || err.name === 'TimeoutError')
+          throw new Error('本地预审服务不可用，请检查 Ollama。')
+        throw err
+      }
+    }
+    async function execute() {
+      if (task.preflightModel) {
+        // On restart, a completed local step does not need the Ollama
+        // process to be running. Never rebind an interrupted call by alias.
+        const saved = Object.hasOwn(checkpoint.done, localKey) || !!checkpoint.cachedDraft
+        const binding = saved
+          ? checkpoint.binding
+          : await local(() => discovery.preflightBinding(task.preflightModel, controller.signal))
+        controller.signal.throwIfAborted()
+        check(
+          binding?.model === task.preflightModel &&
+            binding.digest &&
+            (!checkpoint.binding || checkpoint.binding.digest === binding.digest),
+          '预审模型已变更，请重新开始任务。',
+        )
+        checkpoint.binding = binding
+        const packet = prepare(task, reference, binding)
+        const cached = !saved && task.sharedCache && !checkpoint.inflight[localKey] && cache.get(packet.key)
+        if (cached) {
+          task.cacheHit = true
+          checkpoint.cachedDraft = { text: cached.text, author: cached.author }
+        }
+        preflight = {
+          ...packet,
+          brief: cached?.brief ?? packet.brief,
+          rules: task.rules,
+          hit: task.cacheHit,
+          cachedDraft: checkpoint.cachedDraft,
+        }
+        save(taskPath(id), task)
+      }
+      return runTask({
+        preflight,
+        route: (id, stage) => routeFor(models.get(id), stage, tiered),
+        recovery: checkpoint && {
+          done: checkpoint.done,
+          overhead: checkpoint.overhead,
+          events: task.events.slice(),
+          start({ key }, { id, ...row }) {
+            checkpoint.inflight[key] = id
+            const pending = { name: displayName(id), ...row, inFlight: true }
+            task.requests.push(pending)
+            attempts.set(key, pending)
+            // Persist the reservation before starting a potentially billable turn.
+            save(taskPath(task.id), task)
+          },
         },
-      },
-      pause:
-        mode === 'live'
-          ? async (failed, signal) => {
-              signal.throwIfAborted()
-              const names = failed.map((f) => lookup(pool, f.id).name)
-              const retryAt = Math.max(...failed.map((f) => f.retryAt || 0)) || undefined
-              if (checkpoint) checkpoint.retryAt = retryAt
-              if (checkpoints.size >= 4 || retryAt > Date.now() + checkpointTTL) throw new RateLimit()
-              const ready = Promise.withResolvers()
-              const info = {
-                ...(checkpoint && { persistent: true }),
-                failed: names,
-                saved: task.requests.filter((r) => !r.failed).length,
-                retryAt,
+        pause:
+          mode === 'live'
+            ? async (failed, signal) => {
+                signal.throwIfAborted()
+                const names = failed.map((f) => lookup(pool, f.id).name)
+                const retryAt = Math.max(...failed.map((f) => f.retryAt || 0)) || undefined
+                if (checkpoint) checkpoint.retryAt = retryAt
+                if (checkpoints.size >= 4 || retryAt > Date.now() + checkpointTTL) throw new RateLimit()
+                const ready = Promise.withResolvers()
+                const info = {
+                  ...(checkpoint && { persistent: true }),
+                  failed: names,
+                  saved: task.requests.filter((r) => !r.failed).length,
+                  retryAt,
+                }
+                const timer = setTimeout(() => void discard(id), checkpointTTL)
+                timer.unref()
+                checkpoints.set(id, { task, job: running, info, connections, timer, ready })
+                running = undefined
+                task.status = 'failed'
+                task.error = names.join(', ') + ' 请求过于频繁，请稍后再试'
+                Object.assign(lookup(history, id), head(task))
+                persist(task)
+                const abort = () => ready.reject(signal.reason)
+                signal.addEventListener('abort', abort, { once: true })
+                try {
+                  await ready.promise
+                } finally {
+                  signal.removeEventListener('abort', abort)
+                }
               }
-              const timer = setTimeout(() => void discard(id), checkpointTTL)
-              timer.unref()
-              checkpoints.set(id, { task, job: running, info, connections, timer, ready })
-              running = undefined
-              task.status = 'failed'
-              task.error = names.join(', ') + ' 请求过于频繁，请稍后再试'
-              Object.assign(lookup(history, id), head(task))
-              persist(task)
-              const abort = () => ready.reject(signal.reason)
-              signal.addEventListener('abort', abort, { once: true })
-              try {
-                await ready.promise
-              } finally {
-                signal.removeEventListener('abort', abort)
-              }
-            }
-          : undefined,
-      record({ id, ...row }, { key }, text) {
-        if (!checkpoint) {
-          task.requests.push({ name: lookup(pool, id).name, ...row })
-          return
-        }
-        if (task.status !== 'running') return
-        const attempt = attempts.get(key)
-        delete attempt.inFlight
-        Object.assign(attempt, row)
-        if (!row.failed) {
-          checkpoint.done[key] = text
-          delete checkpoint.inflight[key]
-        }
-        persist(task)
-      },
-      auditMode,
-      tokenBudget,
-      callBudget,
-      usage: task.usage,
-      systemPrefix: extra + '\n',
-      language,
-      title,
-      prompt,
-      reference,
-      recheck,
-      handoff,
-      participants,
-      maxRounds,
-      discussion,
-      mode,
-      attachments,
-      signal: controller.signal,
-      emit: (event) => {
-        task.events.push({ ...event, time: Date.now() })
-        if (event.kind === 'review') task.pending = pendingReviews(task)
-        if (checkpoint) persist(task)
-      },
-      async invoke({
-        id,
-        system,
+            : undefined,
+        record({ id, ...row }, { key }, text) {
+          if (!checkpoint) {
+            task.requests.push({ name: lookup(pool, id).name, ...row })
+            return
+          }
+          if (task.status !== 'running') return
+          const attempt = attempts.get(key)
+          delete attempt.inFlight
+          Object.assign(attempt, row)
+          if (!row.failed) {
+            checkpoint.done[key] = text
+            delete checkpoint.inflight[key]
+          }
+          persist(task)
+        },
+        auditMode,
+        tokenBudget,
+        callBudget,
+        usage: task.usage,
+        systemPrefix: extra + '\n',
+        language,
+        title,
         prompt,
-        signal,
-        stage,
-        conversation,
-        excerptCount,
-        checkIds,
-        onUsage,
-        onTransfer,
-        reusable,
-        route,
-        systemPrefix,
-      }) {
-        const endpoint = lookup(pool, id)
-        try {
-          const call =
-            endpoint.kind === 'ollama'
-              ? discovery.invoke
-              : endpoint.kind === 'cli'
-                ? (await import('./cli.mjs')).invokeCli
-                : invokeAgent
-          return await call(endpoint, {
-            system,
-            onUsage,
-            onTransfer,
-            compactCli,
-            reusable: reusable && route?.tier !== 'light',
-            route,
-            systemPrefix,
-            prompt,
-            attachments,
-            signal,
-            stage,
-            conversation,
-            discussion,
-            excerptCount,
-            checkIds,
-          })
-        } catch (error) {
-          if (error.message === quotaMessage) void nearby.stop()
-          if (error instanceof RateLimit) throw error
-          throw Error(endpoint.name + ' · ' + error.message)
-        }
-      },
-    })
+        reference,
+        recheck,
+        handoff,
+        participants,
+        maxRounds,
+        discussion,
+        mode,
+        attachments,
+        signal: controller.signal,
+        emit: (event) => {
+          task.events.push({ ...event, time: Date.now() })
+          if (event.kind === 'review') task.pending = pendingReviews(task)
+          if (checkpoint) persist(task)
+        },
+        async invoke({
+          id,
+          system,
+          prompt,
+          signal,
+          stage,
+          conversation,
+          excerptCount,
+          checkIds,
+          onUsage,
+          onTransfer,
+          reusable,
+          route,
+          systemPrefix,
+        }) {
+          if (id === localId && stage === 'preflight' && preflight) {
+            return local(() =>
+              discovery.preflight(checkpoint.binding, { system, prompt, signal, onUsage, checkIds }),
+            )
+          }
+          const endpoint = lookup(pool, id)
+          try {
+            const call =
+              endpoint.kind === 'ollama'
+                ? discovery.invoke
+                : endpoint.kind === 'cli'
+                  ? (await import('./cli.mjs')).invokeCli
+                  : invokeAgent
+            return await call(endpoint, {
+              system,
+              onUsage,
+              onTransfer,
+              compactCli,
+              reusable: reusable && route?.tier !== 'light',
+              route,
+              systemPrefix,
+              prompt,
+              attachments,
+              signal,
+              stage,
+              conversation,
+              discussion,
+              excerptCount,
+              checkIds,
+            })
+          } catch (error) {
+            if (error.message === quotaMessage) void nearby.stop()
+            if (error instanceof RateLimit) throw error
+            throw Error(endpoint.name + ' · ' + error.message)
+          }
+        },
+      })
+    }
+    const promise = execute()
       .then((result) => {
+        // Reuse only the actual unanimously approved text. When the lead
+        // revised a rejected local draft, preserve that attribution on reuse.
+        if (preflight && task.sharedCache) {
+          const last = task.events.findLast((e) => e.stage === 'synthesis' && e.kind === 'message')
+          if (result.status === 'completed' && last?.text === result.result) {
+            if (!preflight.hit || last.round > 1)
+              cache.set(preflight.key, {
+                brief: preflight.brief,
+                text: last.text,
+                author: last.localDraft ? undefined : participants[0].name,
+              })
+          } else cache.remove(preflight.key)
+        }
         delete task.checkpoint
         Object.assign(task, result)
       })
@@ -601,6 +704,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       return {
         endpoints: endpoints.map(cleanEndpoint),
         lightModels: lightModels(),
+        preflightModel: preflightModel(),
         skills,
         history,
         task: loadTask(url.searchParams.get('id')),
@@ -634,6 +738,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         await discard(data.id)
         const item = lookup(history, data.id)
         unlinkSync(taskPath(item.id))
+        cache.clear()
         history.splice(history.indexOf(item), 1)
         if (latest.id === item.id) latest = history.length ? read(taskPath(history[0].id)) : null
         return { ok: true }
@@ -666,6 +771,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         check(nearby.state().agent?.id !== data.id, '请先关闭附近通话再移除这个智能体。')
         for (const [id, paused] of checkpoints) if (paused.connections.includes(data.id)) await discard(id)
         endpoints.splice(endpoints.indexOf(lookup(endpoints, data.id)), 1)
+        cache.clear()
         return { ok: true }
       case '/api/skills': {
         const skill = {
@@ -772,6 +878,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
     handle,
     async close() {
       closing = true
+      cache.clear()
       running?.controller.abort()
       await running?.promise
       await Promise.all([...checkpoints.keys()].map(discard))

@@ -59,6 +59,7 @@ import {
   useBudget,
 } from './Budget'
 import { CheckpointNotice, ResumeNotice, ResumeConfirmation } from './Resume'
+import { PreflightOptions, usePreflight } from './Preflight'
 import { Accounts, Library, Remove } from './Connections'
 import NetworkView from './Network'
 import LocalScan from './LocalScan'
@@ -194,7 +195,20 @@ function App() {
     const model = e.model.toLowerCase() === 'codex' ? data.lightModels?.codex : data.lightModels?.gemini
     return model ? [e.name + ' → ' + model] : []
   })
-  const budget = useBudget(callLimit(auditMode, draftTeam.length, rounds))
+  const preflight = usePreflight()
+  const canPreflight =
+    mode === 'live' &&
+    compactCli &&
+    auditMode === 'adaptive' &&
+    !skills.length &&
+    !attachments.length &&
+    draftTeam.length === 2 &&
+    recipients.length === 2 &&
+    recipients.every(supportsCompactCli) &&
+    new Set(recipients.map((e) => e.model.toLowerCase())).size === 2
+  const local = canPreflight && !!data.preflightModel && preflight.options.enabled
+  const budget = useBudget(callLimit(auditMode, draftTeam.length, rounds, local))
+  const invalidOptions = budget.invalid || (local && preflight.invalid)
   const reviewBudget = useBudget(reviewers.length)
   const unsupported = attachments.filter(
     (a) =>
@@ -292,6 +306,7 @@ function App() {
     setAuditMode('adaptive')
     setCompactCli(true)
     setTiered(true)
+    preflight.reset()
     setCompactReview(true)
     budget.reset()
     reviewBudget.reset()
@@ -368,7 +383,7 @@ function App() {
       setView('confirm')
       return
     }
-    if (mode === 'live' && budget.invalid) return
+    if (mode === 'live' && invalidOptions) return
     setPending(true)
     await action(async () => {
       const res = await api<{ id: string }>('tasks', {
@@ -384,7 +399,12 @@ function App() {
         ...(mode === 'live' && {
           auditMode,
           compactCli: hasCli ? compactCli : undefined,
-          tiered: hasCli ? compactCli && tiered : undefined,
+          tiered: hasCli ? compactCli && !local && tiered : undefined,
+          ...(local && {
+            preflight: true,
+            sharedCache: preflight.options.sharedCache,
+            rules: preflight.rules,
+          }),
           ...budget.limits,
           incremental: linkParent && task?.mode === 'live' ? incremental : undefined,
         }),
@@ -451,7 +471,8 @@ function App() {
     setNotice(tr('已更新团队编排', 'Team updated'))
   }
   const connect = () => openAccounts()
-  const assistantEvents = task?.events.filter((e) => e.agentId === agentId) || []
+  const assistantEvents =
+    task?.events.filter((e) => !e.localDraft && !e.cacheHit && e.agentId === agentId) || []
   const onDrop = (files: File[]) => {
     if (!running && !pending) load(files)
   }
@@ -968,7 +989,7 @@ function App() {
               <div className="row">
                 <img src="/logo.svg" width="34" alt="" />
                 <h3>AIHook Shell</h3>
-                <small>{tr('v0.9.0 · 本地工作区', 'v0.9.0 · Local workspace')}</small>
+                <small>{tr('v0.10.0 · 本地工作区', 'v0.10.0 · Local workspace')}</small>
               </div>
               <LanguagePicker />
               <button
@@ -1137,12 +1158,15 @@ function App() {
                 rounds={rounds}
                 lead={draftTeam[0]?.name}
                 discussion={discussion}
+                preflight={local}
+                sharedCache={preflight.options.sharedCache}
               />
-              <BudgetInputs budget={budget} firstRound={callLimit(auditMode, draftTeam.length, 1)} />
               {hasCli && <CompactCli enabled={compactCli} change={setCompactCli} />}
-              {hasCli && compactCli && (
+              {canPreflight && <PreflightOptions model={data.preflightModel} state={preflight} />}
+              {hasCli && compactCli && !local && (
                 <TieredRouting enabled={tiered} change={setTiered} routes={lightRoutes} />
               )}
+              <BudgetInputs budget={budget} firstRound={callLimit(auditMode, draftTeam.length, 1, local)} />
               {hasCli && recipients.every(supportsCompactCli) && !skills.length && !attachments.length && (
                 <CheckpointNotice />
               )}
@@ -1174,12 +1198,17 @@ function App() {
                         <Tick on={incremental} />
                       </button>
                       <p className="muted">
-                        {incremental
+                        {local && incremental && task.status === 'needs_review' && task.pending?.length
                           ? tr(
-                              '仅带入上次目标、相关正文和未决意见，省去重复历史。',
-                              'Include only the previous goal, relevant draft text and open issues. Skip repeated history.',
+                              '本地预审与 CLI 终审只收到本轮任务、旧目标和完整未决意见（含证据），终审另收到新稿。关闭增量交接可带入旧稿正文。',
+                              'Local preflight and CLI reviewers receive only this task, the earlier goal and all original open issues with their evidence. Reviewers also receive the new draft. Turn off incremental handoff to include the old draft.',
                             )
-                          : tr('带入原有上下文。', 'Include the original context.')}
+                          : incremental
+                            ? tr(
+                                '仅带入上次目标、相关正文和未决意见，省去重复历史。',
+                                'Include only the previous goal, relevant draft text and open issues. Skip repeated history.',
+                              )
+                            : tr('带入原有上下文。', 'Include the original context.')}
                       </p>
                       <p className="muted">
                         {tr(
@@ -1215,7 +1244,7 @@ function App() {
                   'The task stops if a connection reports exhausted credits or tokens. Accounts never switch automatically. Requests already sent may still incur charges.',
                 )}
               </p>
-              <button className="primary" disabled={pending || budget.invalid} onClick={() => send(true)}>
+              <button className="primary" disabled={pending || invalidOptions} onClick={() => send(true)}>
                 {pending ? <Wait /> : <ArrowUp />}
                 {tr('确认并开始协作', 'Confirm and start')}
               </button>

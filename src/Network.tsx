@@ -160,9 +160,14 @@ export default function NetworkView({
   const selected = team.find((m) => m.id === tracking)
   const curr = task?.events.findLast((e) => e.kind !== 'feedback')
   const busy = task?.status === 'running'
+  const preparingDraft = task?.preflightModel && curr?.stage === 'synthesis' && curr.round === 1
   const state = task
     ? busy
-      ? stageNames()[curr?.stage || 'brief']
+      ? preparingDraft
+        ? task.cacheHit
+          ? tr('复用已通过终审的候选稿', 'Reusing an approved draft')
+          : tr('本地预审', 'Local preflight')
+        : stageNames()[curr?.stage || 'brief']
       : statuses()[task.status]
     : tr('等待任务', 'Ready')
   return (
@@ -234,7 +239,7 @@ export default function NetworkView({
           const event = task?.events.findLast((e) => e.agentId === a.id && e.kind === 'review')
           const passed = event?.verdict === 'pass'
           const flagged = event && !passed
-          const active = busy && a.id === curr?.agentId
+          const active = busy && !preparingDraft && a.id === curr?.agentId
           return (
             <button
               key={a.id}

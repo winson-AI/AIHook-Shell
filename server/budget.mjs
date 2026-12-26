@@ -33,7 +33,10 @@ export function metered(invoke, usage, limits) {
   function stopReason(batch) {
     const needed = batch.reduce(
       (sum, { input, request }) =>
-        sum + input + (overhead.get(request.id) ?? 0) + (request.stage === 'synthesis' ? 1024 : 512),
+        sum +
+        input +
+        (overhead.get(request.id) ?? 0) +
+        (request.outputReserve ?? (request.stage === 'synthesis' ? 1024 : 512)),
       0,
     )
     const { tokenBudget, callBudget } = limits

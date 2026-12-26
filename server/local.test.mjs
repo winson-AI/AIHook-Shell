@@ -125,6 +125,153 @@ test('a billing error stops scan immediately and does not start model calls', as
   assert.equal(discovery.state(), null)
 })
 
+test('preflight checks tags twice without discovery and sends only the text and required checks', async () => {
+  const signal = new AbortController().signal
+  const calls = [],
+    readings = []
+  const raw = '  {"draft":"改稿","checked":["H1","H3"]}\n'
+  const discovery = createDiscovery({
+    inspect: () => assert.fail('unrelated CLI'),
+    desktop: () => assert.fail('desktop scan'),
+    request: async (path, forwarded, data) => {
+      assert.equal(forwarded, signal)
+      calls.push({ path, data })
+      if (path === 'tags')
+        return { models: [found, { ...found, model: found.name, details: { runner: 'ggml' } }] }
+      return { done: true, message: { content: raw }, prompt_eval_count: 321, eval_count: 47 }
+    },
+  })
+  const binding = await discovery.preflightBinding(found.name, signal)
+  assert.deepEqual(binding, { model: found.name, digest: found.digest })
+  assert.equal(calls.length, 1)
+  const result = await discovery.preflight(binding, {
+    system: '规则',
+    prompt: '待复核正文',
+    checkIds: ['H1', 'H3'],
+    signal,
+    onUsage: (u) => readings.push(u),
+    tools: [{ name: 'ignore' }],
+    attachments: [{ type: 'image/png', dataUrl: 'data:image/png;base64,AQ==' }],
+  })
+  assert.equal(result, raw)
+  assert.deepEqual(readings, [{ inputTokens: 321, outputTokens: 47, cachedTokens: 0 }])
+  assert.deepEqual(
+    calls.map((c) => c.path),
+    ['tags', 'tags', 'chat'],
+  )
+  const { data } = calls.at(-1)
+  assert.equal(data.model, found.name)
+  assert.equal(data.stream, false)
+  assert.equal(data.think, false)
+  assert.deepEqual(data.tools, [])
+  assert.deepEqual(data.messages, [
+    { role: 'system', content: '规则' },
+    { role: 'user', content: '待复核正文' },
+  ])
+  assert.equal(data.options.num_predict, 1800)
+  assert(data.options.num_ctx >= 8192)
+  assert.equal(data.options.temperature, 0)
+  assert.deepEqual(data.format, {
+    type: 'object',
+    required: ['checked', 'corrections', 'draft'],
+    additionalProperties: false,
+    properties: {
+      draft: { type: 'string' },
+      corrections: { type: 'string' },
+      checked: {
+        type: 'array',
+        items: { type: 'string', enum: ['H1', 'H3'] },
+        uniqueItems: true,
+        minItems: 2,
+        maxItems: 2,
+      },
+    },
+  })
+  assert.equal(discovery.state(), null)
+  await assert.rejects(discovery.invoke(binding, { prompt: 'unverified', signal }), /扫描/)
+})
+
+test('preflight rejects aliases, missing, remote, ambiguous and changed models before sending a prompt', async () => {
+  let models = [found]
+  const discovery = mock(async (path) => {
+    assert.equal(path, 'tags')
+    return { models }
+  })
+  const binding = await discovery.preflightBinding(found.name)
+  for (const entries of [
+    [],
+    [{ ...found, digest: '' }],
+    [{ ...found, digest: ' ' }],
+    [{ ...found, size: 1 }],
+    [{ ...found, remote_host: 'remote' }],
+    [{ ...found, remote_model: 'other' }],
+    [{ ...found, model: 'other' }],
+    [found, { ...found, remote_host: 'host' }],
+    [found, { ...found, digest: 'other', details: { runner: 'ggml' } }],
+  ]) {
+    models = entries
+    await assert.rejects(discovery.preflight(binding, { prompt: 'secret' }), /预审需要名称和摘要唯一/)
+  }
+  for (const name of ['llamacpp:' + '0'.repeat(64), 'x:cloud']) {
+    models = [{ ...found, name }]
+    await assert.rejects(discovery.preflightBinding(name), /预审需要名称和摘要唯一/)
+  }
+  models = [{ ...found, digest: 'other' }]
+  await assert.rejects(discovery.preflight(binding, { prompt: 'secret' }), /预审模型已变更/)
+})
+
+test('gpt-oss preflight uses low thinking and leaves answer parsing to the engine', async () => {
+  const model = { ...found, name: 'gpt-oss:20b' }
+  const discovery = mock(async (path, signal, data) => {
+    if (path === 'tags') return { models: [model] }
+    assert.equal(data.think, 'low')
+    const checked = data.format.properties.checked
+    assert.equal(checked.maxItems, 0)
+    assert.equal(checked.items.enum, undefined)
+    return { done: true, message: { content: 'not JSON' } }
+  })
+  const binding = await discovery.preflightBinding(model.name)
+  assert.equal(
+    await discovery.preflight(binding, { prompt: 'task', onUsage: () => assert.fail('unavailable usage') }),
+    'not JSON',
+  )
+})
+
+test('preflight propagates billing, truncation, timeouts and cancellation without retry or false readings', async () => {
+  let result,
+    attempts = 0
+  const discovery = mock(async (path, signal) => {
+    if (path === 'tags') return { models: [found] }
+    attempts++
+    if (result instanceof Error) throw result
+    return { done: true, prompt_eval_count: 1, eval_count: 2, ...result }
+  })
+  const binding = await discovery.preflightBinding(found.name)
+  const ask = (signal) =>
+    discovery.preflight(binding, { signal, prompt: 'task', onUsage: () => assert.fail('failed response') })
+  for (const [response, reason] of [
+    [{ message: { content: '账户余额不足，请充值。' } }, { message: quotaMessage }],
+    [Error(quotaMessage), { message: quotaMessage }],
+    [{ done_reason: 'length', message: { content: 'truncated' } }, /已截断/],
+    [{ done: false, message: { content: 'partial' } }, /未返回有效文本/],
+    [new DOMException('timed out', 'TimeoutError'), { name: 'TimeoutError' }],
+  ]) {
+    result = response
+    await assert.rejects(ask(), reason)
+  }
+  await assert.rejects(ask(AbortSignal.abort()), { name: 'AbortError' })
+  assert.equal(attempts, 5)
+  const stop = new AbortController()
+  const cancelled = mock(async (path) => {
+    assert.equal(path, 'tags')
+    stop.abort()
+    return { models: [found] }
+  })
+  await assert.rejects(cancelled.preflight(binding, { signal: stop.signal, prompt: 'task' }), {
+    name: 'AbortError',
+  })
+})
+
 test('Ollama usage only reports valid native counters for finished replies', async () => {
   const messages = []
   let counters

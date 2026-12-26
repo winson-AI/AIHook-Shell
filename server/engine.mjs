@@ -1,3 +1,4 @@
+import { failures, readDraft, reviewerInput } from './preflight.mjs'
 import { BudgetStop, emptyUsage, metered } from './budget.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -105,12 +106,19 @@ function parseReply(raw, { peer, excerpts }) {
 function parseReview(raw, candidate, english, choices, checkIds) {
   const response = parseObject(raw)
   const { verdict, feedback } = response ?? {}
-  const evidence = resolveQuote(response?.evidence, choices)
+  // Some reviewers send more than one source, or serialize a passage
+  // number as a string. Validate every citation, not just the first.
+  const sources = Array.isArray(response?.evidence) ? response.evidence : [response?.evidence]
+  const quotes =
+    sources.length <= 8
+      ? sources.map((value) =>
+          resolveQuote(typeof value === 'string' && /^[1-8]$/.test(value) ? Number(value) : value, choices),
+        )
+      : []
   if (
     !['pass', 'revise'].includes(verdict) ||
-    typeof evidence !== 'string' ||
-    Array.from(evidence).length < 4 ||
-    !candidate.includes(evidence) ||
+    !quotes.length ||
+    quotes.some((q) => typeof q !== 'string' || Array.from(q).length < 4 || !candidate.includes(q)) ||
     typeof feedback !== 'string' ||
     feedback.replace(/[^\p{L}\p{N}]/gu, '').length < 10
   ) {
@@ -122,8 +130,10 @@ function parseReview(raw, candidate, english, choices, checkIds) {
         : '审计回复缺少有效判定、原文引用或具体意见，需重新核验。',
     }
   }
+  const [evidence] = quotes
   const review = {
     verdict,
+    ...(quotes.length > 1 && { citations: quotes }),
     text: feedback.trim() + (english ? ' (Evidence: “' + evidence + '”)' : '（依据「' + evidence + '」）'),
   }
   if (verdict === 'pass' && checkIds.length) {
@@ -500,6 +510,7 @@ export async function runTask({
   pause,
   record,
   recovery,
+  preflight,
   route,
   tokenBudget,
   callBudget,
@@ -605,7 +616,10 @@ export async function runTask({
       context.pending ??
       outstanding().filter((issue) => !issue.agentId || issue.agentId === member.id || stage === 'synthesis')
     const payload = { task, stage, round, member, reference, pending, ...context }
-    if (adaptive && context.previousFinal && reference) {
+    if (preflight && stage === 'synthesis') {
+      Object.assign(payload, JSON.parse(preflight.brief))
+    }
+    if (adaptive && !preflight && context.previousFinal && reference) {
       payload.reference = { prompt: reference.prompt, status: reference.status }
     }
     const reviewing = stage === 'audit'
@@ -708,18 +722,19 @@ export async function runTask({
             ', prefer the integer key of the most relevant passage in excerpts (no quotes). The system will retrieve the original text. A literal quote also works. Never splice or paraphrase.',
         )
       }
+      const packet = preflight && reviewing ? reviewerInput(preflight.brief, payload, english) : undefined
       answer = await request({
         id,
         key: [round, stage, i, context.final ? 1 : 0].join('/'),
         route: route?.(id, stage),
-        system: systemPrefix + system,
+        system: systemPrefix + (packet?.system ?? system),
         systemPrefix,
         reusable:
           !recheck &&
           (reviewing
             ? !context.final || round < maxRounds
             : (!adaptive || i === 0) && (stage !== 'synthesis' || round < maxRounds)),
-        prompt: JSON.stringify(payload),
+        prompt: packet?.prompt ?? JSON.stringify(payload),
         signal,
         stage,
         discussion,
@@ -798,7 +813,7 @@ export async function runTask({
         const proposal = proposals[i]
         const candidate = draft?.text ?? proposal.text
         let review
-        if (proposal.replyError) {
+        if (proposal?.replyError) {
           review = {
             verdict: 'revise',
             text: localize(
@@ -820,7 +835,7 @@ export async function runTask({
             checkIds,
             excerpts: choices,
             final,
-            ...(final && { contribution: proposal.text }),
+            ...(final && proposal && { contribution: proposal.text }),
             ...(final && !adaptive && { previousFinal, mergeEvidence: draft.packet }),
             ...(focused &&
               !final && {
@@ -836,32 +851,64 @@ export async function runTask({
           final,
           replyTo: draft?.messageId ?? proposal.messageId,
           ...(review.checked && { checked: review.checked }),
-          ...((proposal.replyError || review.replyError) && { replyError: true }),
+          ...(review.citations && { citations: review.citations }),
+          ...((proposal?.replyError || review.replyError) && { replyError: true }),
         })
         return { id: member.id, messageId, ...review }
       }),
     )
   }
+  function blocked(errors) {
+    usage.stop = 'rules'
+    return { ...finish(errors.join('\n'), false), ruleErrors: errors }
+  }
   async function adaptiveReview(proposals) {
     const seen = new Set()
     for (; round <= maxRounds; round++) {
-      send(
-        'synthesis',
-        'status',
-        round === 1
-          ? localize('合并独立提案，准备交叉审计', 'Merging proposals for cross-review')
-          : localize('按未决意见修订合并稿', 'Revising the draft for open issues'),
-      )
-      const same = round === 1 && proposals.every((p) => p.text === proposals[0].text)
-      const text = same
-        ? proposals[0].text
-        : await ask(
-            'synthesis',
-            0,
-            round === 1
-              ? { proposals: proposals.map(({ name, role, text }) => ({ name, role, text })) }
-              : { previousFinal: workingText },
-          )
+      const localDraft = round === 1 && preflight
+      const same = !localDraft && round === 1 && proposals.every((p) => p.text === proposals[0].text)
+      let text
+      if (localDraft) {
+        send(
+          'synthesis',
+          'status',
+          preflight.hit
+            ? localize('复用已通过终审的候选稿', 'Reusing an approved draft')
+            : localize('本地预审并起草候选稿', 'Local preflight and drafting'),
+        )
+        if (preflight.cachedDraft) {
+          text = preflight.cachedDraft.text
+          const errors = failures(text, preflight.rules, english)
+          if (errors.length) return blocked(errors)
+        } else {
+          const raw = await request({ ...preflight.call, signal })
+          signal.throwIfAborted()
+          const checked = readDraft(raw, preflight.call.checkIds, preflight.rules, english)
+          if (checked.errors.length) return blocked(checked.errors)
+          text = checked.text
+        }
+      } else {
+        send(
+          'synthesis',
+          'status',
+          round === 1
+            ? localize('合并独立提案，准备交叉审计', 'Merging proposals for cross-review')
+            : localize('按未决意见修订合并稿', 'Revising the draft for open issues'),
+        )
+        text = same
+          ? proposals[0].text
+          : await ask(
+              'synthesis',
+              0,
+              round === 1
+                ? { proposals: proposals.map(({ name, role, text }) => ({ name, role, text })) }
+                : { previousFinal: workingText },
+            )
+        if (preflight) {
+          const errors = failures(text, preflight.rules, english)
+          if (errors.length) return blocked(errors)
+        }
+      }
       const key = text.replace(/\s+/gu, ' ')
       if (seen.has(key)) {
         usage.stop = 'unchanged'
@@ -870,7 +917,19 @@ export async function runTask({
       seen.add(key)
       const draft = {
         text,
-        messageId: send('synthesis', 'message', text, team[0], same ? { reused: true } : {}),
+        messageId: send(
+          'synthesis',
+          'message',
+          text,
+          team[0],
+          localDraft
+            ? preflight.cachedDraft?.author
+              ? { cacheAuthor: preflight.cachedDraft.author, cacheHit: true }
+              : { localDraft: preflight.call.route.model, cacheHit: preflight.hit }
+            : same
+              ? { reused: true }
+              : {},
+        ),
       }
       const reviews = await audit(proposals, [], draft)
       if (reviews.every((r) => r.verdict === 'pass')) return finish(text, true)
@@ -918,6 +977,7 @@ export async function runTask({
         votes.every((r) => r.verdict === 'pass'),
       )
     }
+    if (preflight) return adaptiveReview([])
     send('brainstorm', 'status', localize('各成员独立构思方案', 'Drafting independent proposals'))
     let proposals = await propose('brainstorm')
     workingText = proposalText(proposals)
@@ -982,6 +1042,10 @@ export async function runTask({
       tokens: localize(
         '剩余任务预算不足以发送下一批请求，已暂停。',
         'The next batch exceeds the estimated token budget.',
+      ),
+      rules: localize(
+        '本地校验未通过，已停止发送本轮终审。',
+        'Local validation failed. No reviewers were called for this draft.',
       ),
       unchanged: localize(
         '修订稿与已退回稿件重复，已停止再次审计。',

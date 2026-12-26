@@ -91,7 +91,8 @@ const estimateNote = () =>
     'The workspace checks visible text estimates before sending and uses CLI totals when reported. Single or concurrent calls can exceed the token budget. Provider charges may differ.',
   )
 
-export function callLimit(mode: AuditMode, members: number, rounds: number) {
+export function callLimit(mode: AuditMode, members: number, rounds: number, preflight = false) {
+  if (preflight && mode === 'adaptive') return 3 * rounds
   return mode === 'adaptive' ? 2 * members + 1 + (rounds - 1) * (members + 1) : (4 * members + 1) * rounds
 }
 
@@ -102,6 +103,8 @@ export function AuditOptions({
   rounds,
   lead,
   discussion,
+  preflight,
+  sharedCache,
 }: {
   mode: AuditMode
   change: (mode: AuditMode) => void
@@ -109,6 +112,8 @@ export function AuditOptions({
   rounds: number
   lead: string
   discussion: Discussion
+  preflight: boolean
+  sharedCache: boolean
 }) {
   return (
     <div className="budget-options">
@@ -125,7 +130,7 @@ export function AuditOptions({
               <b>{modeLabel(key)}</b>
               <p>
                 {tr('最多 ', 'Up to ')}
-                {callLimit(key, members, rounds)}
+                {callLimit(key, members, rounds, preflight)}
                 {tr(' 次调用', ' calls')}
               </p>
             </div>
@@ -134,17 +139,22 @@ export function AuditOptions({
         ))}
       </div>
       <p className="muted">
-        {mode === 'adaptive'
+        {preflight
           ? tr(
-              `各自提案，${lead} 汇总。首轮交叉核对提案和合并稿，后续增量审计重点复查改动和未决意见。每版新稿都需全体通过。首轮最多 ${2 * members + 1} 次，后续每轮最多 ${members + 1} 次，修订无变化即停止。`,
-              `Each member proposes. ${lead} merges. Reviewers check proposals and the merged draft together. Incremental reviews focus on changes and open issues. Every new draft needs unanimous approval. Up to ${2 * members + 1} calls initially and ${members + 1} per revision. Unchanged revisions stop the task.`,
+              `本地拟稿，省去两份云端提案。两位终审员须独立引用同一稿件并通过。有异议时由 ${lead} 修订后再次终审。首轮 3 次（含本地 1 次）${sharedCache ? '，缓存命中时 2 次' : ''}，后续每轮最多 3 次。`,
+              `One local draft replaces both cloud proposals. Both reviewers must independently quote and approve the same draft. If either objects, ${lead} revises it for another vote. The first round uses 3 calls including 1 local${sharedCache ? ', or 2 on a cache hit' : ''}. Up to 3 calls per revision.`,
             )
-          : tr(
-              '每轮逐人讨论、交叉审计各份提案，再汇总并由全体终审。',
-              'Each round includes individual replies, cross-review of proposals, synthesis and final review by everyone.',
-            )}
+          : mode === 'adaptive'
+            ? tr(
+                `各自提案，${lead} 汇总。首轮交叉核对提案和合并稿，后续增量审计重点复查改动和未决意见。每版新稿都需全体通过。首轮最多 ${2 * members + 1} 次，后续每轮最多 ${members + 1} 次，修订无变化即停止。`,
+                `Each member proposes. ${lead} merges. Reviewers check proposals and the merged draft together. Incremental reviews focus on changes and open issues. Every new draft needs unanimous approval. Up to ${2 * members + 1} calls initially and ${members + 1} per revision. Unchanged revisions stop the task.`,
+              )
+            : tr(
+                '每轮逐人讨论、交叉审计各份提案，再汇总并由全体终审。',
+                'Each round includes individual replies, cross-review of proposals, synthesis and final review by everyone.',
+              )}
       </p>
-      {discussion === 'focused' && (
+      {!preflight && discussion === 'focused' && (
         <p className="muted">
           {mode === 'adaptive'
             ? tr(
@@ -248,6 +258,11 @@ export function BudgetInputs({
 }
 
 export function stopReason(stop: Usage['stop']) {
+  if (stop === 'rules')
+    return tr(
+      '本地校验未通过，未调用本轮终审',
+      'Local validation failed. No final review was sent for this draft.',
+    )
   if (stop === 'tokens') return tr('token 预算不足，已停止', 'Stopped at token budget')
   if (stop === 'calls') return tr('调用次数不足，已停止', 'Stopped at call limit')
   if (stop === 'unchanged') return tr('修订无变化，已停止', 'Stopped on unchanged revision')
@@ -266,15 +281,42 @@ function tokens({
   cachedTokens,
   outputTokens,
 }: Pick<Usage, 'inputTokens' | 'cachedTokens' | 'outputTokens'>) {
+  const uncached = format(inputTokens - cachedTokens)
   return tr(
-    `输入 ${format(inputTokens)}（含缓存 ${format(cachedTokens)}）· 输出 ${format(outputTokens)}`,
-    `Input ${format(inputTokens)} (cached ${format(cachedTokens)}) · Output ${format(outputTokens)}`,
+    `输入 ${format(inputTokens)}（含缓存 ${format(cachedTokens)}）· 输出 ${format(outputTokens)} · 非缓存输入 ${uncached}`,
+    `Input ${format(inputTokens)} (cached ${format(cachedTokens)}) · Output ${format(outputTokens)} · Uncached input ${uncached}`,
   )
+}
+
+const isLocal = (row: RequestUsage) => row.tier === 'local' || row.stage === 'preflight'
+
+function subtotals(rows: RequestUsage[], label: string) {
+  const total = rows.reduce(
+    (sum, row) => ({
+      inputTokens: sum.inputTokens + row.inputTokens,
+      cachedTokens: sum.cachedTokens + row.cachedTokens,
+      outputTokens: sum.outputTokens + row.outputTokens,
+    }),
+    { inputTokens: 0, cachedTokens: 0, outputTokens: 0 },
+  )
+  const calls = format(rows.length) + tr(' 次调用', rows.length === 1 ? ' call' : ' calls')
+  return [
+    label,
+    calls,
+    rows.some((row) => row.estimated) && tr('含估算', 'Includes estimates'),
+    tokens(total),
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 function requestLine(request: RequestUsage) {
   const stages = stageNames()
-  const stage = Object.hasOwn(stages, request.stage) ? stages[request.stage as Stage] : request.stage
+  const stage = isLocal(request)
+    ? tr('本地预审', 'Local preflight')
+    : Object.hasOwn(stages, request.stage)
+      ? stages[request.stage as Stage]
+      : request.stage
   return [
     request.name,
     stage,
@@ -302,14 +344,24 @@ function requestLine(request: RequestUsage) {
 function reuseSummary(requests?: RequestUsage[]) {
   if (!requests?.length) return ''
   const count = requests.filter((r) => r.reused && !r.failed).length
-  const bytes = format(requests.reduce((n, r) => n + (r.failed ? 0 : r.savedBytes), 0))
+  const bytes = format(requests.reduce((n, r) => n + (r.failed ? 0 : (r.savedBytes ?? 0)), 0))
   return tr(
     `成功复用 ${count} 次 · 少传输 ${bytes} 字节`,
     `Context reused ${count} ${count === 1 ? 'time' : 'times'} · ${bytes} fewer bytes sent`,
   )
 }
 
-function breakdown({ usage, auditMode, incremental, recheckOf, compactCli, requests }: Task) {
+function breakdown({
+  usage,
+  auditMode,
+  incremental,
+  recheckOf,
+  compactCli,
+  requests = [],
+  preflightModel,
+  cacheHit,
+  sharedCache,
+}: Task) {
   if (!usage) return []
   const style = recheckOf ? tr('仅复核', 'Review only') : auditMode && modeLabel(auditMode)
   const handoff =
@@ -321,6 +373,24 @@ function breakdown({ usage, auditMode, incremental, recheckOf, compactCli, reque
   return [
     [style, handoff, compactCli && compactLabel()].filter(Boolean).join(' · '),
     tokens(usage),
+    ...(preflightModel
+      ? [
+          cacheHit
+            ? tr('共享缓存命中 · 跳过本地拟稿', 'Shared cache hit · Local drafting skipped')
+            : [
+                tr('本地预审', 'Local preflight'),
+                preflightModel,
+                sharedCache
+                  ? tr('共享缓存已启用', 'Shared cache on')
+                  : tr('共享缓存已关闭', 'Shared cache off'),
+              ].join(' · '),
+          subtotals(requests.filter(isLocal), tr('本地 Ollama', 'Local Ollama')),
+          subtotals(
+            requests.filter((row) => !isLocal(row)),
+            'CLI',
+          ),
+        ]
+      : []),
     reuseSummary(requests),
     usage.estimatedCalls
       ? tr(

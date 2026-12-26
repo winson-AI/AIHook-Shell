@@ -1,3 +1,4 @@
+import { localId } from './preflight.mjs'
 import { modelsFor } from './routes.mjs'
 
 export const interrupted = '本地服务已中断，可从断点继续。'
@@ -29,7 +30,10 @@ export function resumeInfo({ status, checkpoint: c }) {
     persistent: true,
     restarted: true,
     saved: Object.keys(c.done).length,
-    failed: c.endpoints.filter((e) => pending.has(e.id)).map((e) => e.name),
+    failed: [
+      ...(pending.has(localId) ? ['Ollama'] : []),
+      ...c.endpoints.filter((e) => pending.has(e.id)).map((e) => e.name),
+    ],
     retryAt: c.retryAt,
   }
 }

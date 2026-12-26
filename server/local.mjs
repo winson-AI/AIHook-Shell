@@ -299,6 +299,21 @@ const modelInfo = (m) => ({
   version: (m.size / 2 ** 30).toFixed(1) + ' GiB',
   detail: 'Ollama · 127.0.0.1:11434 · ' + (m.details?.quantization_level || '本机权重'),
 })
+function chatAnswer(data, onUsage) {
+  const answer = data.message?.content
+  if (typeof answer === 'string' && quotaDiagnostic(answer)) throw Error(quotaMessage)
+  if (data.done_reason === 'length') throw Error('本机模型输出已截断')
+  if (!data.done || typeof answer !== 'string' || !answer.trim()) throw Error('本机模型未返回有效文本。')
+  const { prompt_eval_count: inputTokens, eval_count: outputTokens } = data
+  if (
+    typeof onUsage === 'function' &&
+    [inputTokens, outputTokens].every((n) => Number.isSafeInteger(n) && n > 0) &&
+    Number.isSafeInteger(inputTokens + outputTokens)
+  )
+    onUsage({ inputTokens, outputTokens, cachedTokens: 0 })
+  return answer
+}
+
 export function createDiscovery({ request = ollama, inspect = inspectCli, desktop = desktopApps } = {}) {
   let snapshot = null,
     checking = false
@@ -386,6 +401,68 @@ export function createDiscovery({ request = ollama, inspect = inspectCli, deskto
       return item
     })
   }
+  async function preflightBinding(model, signal) {
+    signal?.throwIfAborted()
+    const tags = await request('tags', signal)
+    signal?.throwIfAborted()
+    // Discovery normally collapses duplicate runners by name. Here every
+    // match must be local and point to the same immutable model digest.
+    const entries = Array.isArray(tags?.models)
+      ? tags.models.filter((entry) => entry?.name === model || entry?.model === model)
+      : []
+    const digest = entries[0]?.digest
+    if (
+      typeof model !== 'string' ||
+      !model ||
+      typeof digest !== 'string' ||
+      !digest.trim() ||
+      digest !== digest.trim() ||
+      entries.some(
+        (entry) =>
+          entry?.name !== model ||
+          (entry.model !== undefined && entry.model !== model) ||
+          entry.digest !== digest ||
+          !localModels({ models: [entry] }).length,
+      )
+    )
+      throw Error('预审需要名称和摘要唯一的本机 Ollama 模型。')
+    return { model, digest }
+  }
+  async function preflight({ model, digest }, { system, prompt, signal, onUsage, checkIds = [] }) {
+    const current = await preflightBinding(model, signal)
+    if (current.digest !== digest) throw Error('预审模型已变更，请重新开始任务。')
+    signal?.throwIfAborted()
+    const data = await request('chat', signal, {
+      model,
+      stream: false,
+      think: model.startsWith('gpt-oss') ? 'low' : false,
+      messages: [
+        { role: 'system', content: system },
+        { role: 'user', content: prompt },
+      ],
+      tools: [],
+      options: { temperature: 0, num_predict: 1800, num_ctx: 16384 },
+      keep_alive: '2m',
+      format: {
+        type: 'object',
+        properties: {
+          checked: {
+            type: 'array',
+            items: { type: 'string', ...(checkIds.length && { enum: checkIds }) },
+            minItems: checkIds.length,
+            maxItems: checkIds.length,
+            uniqueItems: true,
+          },
+          ...(checkIds.length && { corrections: { type: 'string' } }),
+          draft: { type: 'string' },
+        },
+        required: checkIds.length ? ['checked', 'corrections', 'draft'] : ['checked', 'draft'],
+        additionalProperties: false,
+      },
+    })
+    signal?.throwIfAborted()
+    return chatAnswer(data, onUsage)
+  }
   async function invoke(
     { model },
     { system, prompt, signal, attachments = [], stage, discussion, excerptCount, checkIds, onUsage },
@@ -443,18 +520,7 @@ export function createDiscovery({ request = ollama, inspect = inspectCli, deskto
         ? { format: { type: 'object', properties, required: Object.keys(properties) } }
         : {}),
     })
-    const answer = data.message?.content
-    if (typeof answer === 'string' && quotaDiagnostic(answer)) throw Error(quotaMessage)
-    if (data.done_reason === 'length') throw Error('本机模型输出已截断')
-    if (!data.done || typeof answer !== 'string' || !answer.trim()) throw Error('本机模型未返回有效文本。')
-    const { prompt_eval_count: inputTokens, eval_count: outputTokens } = data
-    if (
-      typeof onUsage === 'function' &&
-      [inputTokens, outputTokens].every((n) => Number.isSafeInteger(n) && n > 0) &&
-      Number.isSafeInteger(inputTokens + outputTokens)
-    )
-      onUsage({ inputTokens, outputTokens, cachedTokens: 0 })
-    return answer.trim()
+    return chatAnswer(data, onUsage).trim()
   }
-  return { scan, ping, invoke, state: () => snapshot, busy: () => checking }
+  return { scan, ping, invoke, preflightBinding, preflight, state: () => snapshot, busy: () => checking }
 }

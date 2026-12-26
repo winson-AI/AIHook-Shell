@@ -28,6 +28,14 @@ const english: Record<string, string> = {
   ' · 本机推理回复已验证。': ' · Local inference verified.',
   本机模型输出已截断: 'Local model output truncated.',
   '本机模型未返回有效文本。': 'No valid text from the local model.',
+  '预审需要名称和摘要唯一的本机 Ollama 模型。':
+    'Preflight requires a local Ollama model with a unique name and digest.',
+  '预审模型已变更，请重新开始任务。': 'The preflight model changed. Start a new task.',
+  本地预审配置无效: 'Invalid local preflight configuration.',
+  校验规则无效: 'Invalid validation rules.',
+  '本地预审输入过长，请缩短任务或历史资料。':
+    'Local preflight input is too long. Shorten the task or the history.',
+  '本地预审服务不可用，请检查 Ollama。': 'Local preflight is unavailable. Check Ollama.',
   参数无效: 'Invalid input',
   内容: 'Content',
   '不能为空，最多 ': ' is required. Maximum length: ',

@@ -54,6 +54,9 @@ export type Log = {
   replyError?: boolean
   amended?: boolean
   reused?: boolean
+  localDraft?: string
+  cacheHit?: boolean
+  cacheAuthor?: string
   final?: boolean
   round: number
   text: string
@@ -69,12 +72,12 @@ export type Usage = {
   outputTokens: number
   cachedTokens: number
   estimatedCalls: number
-  stop?: 'tokens' | 'calls' | 'unchanged'
+  stop?: 'tokens' | 'calls' | 'unchanged' | 'rules'
 }
 export type RequestUsage = {
   name: string
   stage: string
-  tier?: 'light' | 'standard'
+  tier?: 'light' | 'standard' | 'local'
   incrementalAudit?: boolean
   inFlight?: boolean
   model?: string
@@ -101,6 +104,10 @@ export type RecordHead = {
 export type Task = RecordHead & {
   discussion?: Discussion
   compactCli?: boolean
+  preflightModel?: string
+  sharedCache?: boolean
+  cacheHit?: boolean
+  ruleErrors?: string[]
   requests?: RequestUsage[]
   resume?: {
     failed: string[]
@@ -143,6 +150,7 @@ export type NearbyState =
 export type Snapshot = {
   nearby?: NearbyState
   lightModels?: { codex?: string; gemini?: string }
+  preflightModel?: string
   endpoints: Endpoint[]
   skills: Skill[]
   session: Session

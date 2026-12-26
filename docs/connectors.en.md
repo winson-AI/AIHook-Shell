@@ -70,6 +70,54 @@ With both switches enabled, configured members use a light model only for their 
 - **After a restart** — Only live text tasks with one Codex member and one Gemini CLI member, without attachments or skills, qualify. Before and after calls, AIHook saves progress, replies, necessary parent material, connection names, model settings and budgets as plain text in the local task JSON. It saves no login credentials. Reopen the same data directory, select the task in History and check both CLI accounts and model settings before confirming recovery. AIHook restores the original connections and refuses conflicts. A request interrupted before its reply was saved may already have incurred charges. Recovery sends that request again. Completed, cancelled and deleted tasks cannot resume.
 - **Other tasks** — Up to four rate-limit checkpoints stay in memory for up to 30 minutes per pause. Restarting, deleting the task, removing a related connection or exceeding the wait window clears recovery. API clients can inspect `task.resume.persistent` and `task.resume.restarted`. Wait until `retryAt` if present (Unix milliseconds), then POST only `{"id":"task-id"}` to `/api/resume`. The team, prompt and budget remain fixed.
 
+### Local preflight, validation and shared context
+
+Use this option for short tasks with explicit acceptance criteria. Keep the default workflow if you need two independent proposals. Local preflight is off by default. It requires a Codex and Gemini CLI pair on macOS or Linux. Both review with standard models. The light proposal tier is unused.
+
+1. Check locally installed weights with `ollama list`. Set `AIHOOK_PREFLIGHT_MODEL` to the exact model name before launching the workbench. For example, run `AIHOOK_PREFLIGHT_MODEL=gemma4:latest npm start` from source if that model is already installed. AIHook connects only to `127.0.0.1:11434`, rejects cloud tags and ambiguous digests, and never pulls weights.
+2. Start a live text task without attachments or skills. Select **Adaptive review**, **Compact CLI context** and **Local preflight**. A local model reviews the task and open issues and prepares one draft. For incremental handoffs from a rejected task with unresolved issues, all models get the previous goal and each issue verbatim. The rejected draft stays on the desktop. Turn off incremental handoff to compare against the old text. History has a 16,000-character body limit. Preflight stops if instructions and input exceed 12,000 UTF-8 bytes combined.
+3. Under **Validation rules** specify required and forbidden phrases, a literal occurrence count, a character limit or valid JSON. A local failure marks the task **Needs review** before sending this draft or revision to reviewers. These checks enforce literal constraints. Two independent reviewers still verify meaning, cite the same draft and acknowledge every required issue. Every citation in a list must resolve to an exact passage.
+4. On substantive objections the lead revises the draft for another unanimous review. The first round takes up to three calls including one local inference. Each revision can add three calls against the original budget. After restarting with the same data directory, check the original model settings and both CLI accounts before resuming.
+
+**Shared context cache** defaults on for preflight. It holds up to 16 approved context and draft pairs in process memory, including approved revisions. Matching covers the task, history, issues, language, rules, roles, connections, model configuration and local weight digest. A hit skips drafting. Rules and both votes run again. Private sessions and votes are never shared. Entries expire after 15 minutes. Deleting a task, removing a connection or restarting clears the cache. Disable it for time-sensitive work.
+
+API clients can add these fields to `/api/tasks`. This example assumes one “Steps” label per test case. Literal matching is case-sensitive and non-overlapping. Both phrase lists allow eight entries each. The count phrase and each list entry may contain up to 100 Unicode code points. Counts range from 1 to 100 and character limits from 1 to 65,536. All rules are optional.
+
+```json
+{
+  "auditMode": "adaptive",
+  "compactCli": true,
+  "preflight": true,
+  "sharedCache": true,
+  "rules": {
+    "required": ["Expected"],
+    "forbidden": ["Tests executed"],
+    "count": { "phrase": "Steps", "exact": 2 },
+    "maxChars": 1200,
+    "json": false
+  }
+}
+```
+
+### v0.10.0 measured uncached input
+
+The recorded v0.9.0 baseline and this cold run used the same Chinese handoff design task, parent record, issues H1/H2, roles, two-round limit and budgets. The standard Codex model was `gpt-6.3-astra`. Both runs requested `gemini-3.1-flash-lite` and the local CLI logged `gemini-3.5-flash-lite`. Local preflight used `gemma4:latest`. The initial draft included an extra test case and incorrect closure criteria. Both reviewers rejected it. After Codex revised the draft, both cited the same revision and acknowledged the required issues. None remained open.
+
+| Step | Input | Cached input | Uncached input | Output |
+| --- | ---: | ---: | ---: | ---: |
+| Local Gemma 4 preflight | 615 | 0 | 615 | 1,070 |
+| Gemini CLI first review | 1,869 | 0 | 1,869 | 1,634 |
+| Codex first review | 5,414 | 2,944 | 2,470 | 177 |
+| Codex revision | 5,690 | 0 | 5,690 | 480 |
+| Gemini CLI final review | 3,139 | 0 | 3,139 | 1,630 |
+| Codex final review | 6,948 | 5,411 | 1,537 | 174 |
+| **v0.10.0 total** | **23,675** | **8,355** | **15,320** | **5,165** |
+| **v0.9.0 total** | **24,088** | **2,688** | **21,400** | **4,363** |
+
+Uncached input subtracts reported cache reads. Ollama did not break out cache reads, so all local input counts as uncached. Output includes reported thinking tokens. Uncached input plus output fell from 25,763 to 20,485 (20.49%). The two CLIs accounted for 14,705 uncached input tokens. Including cached input, total usage rose from 28,451 to 28,840. Both runs made five CLI calls. This run added one local inference. Provider cache hits varied and these counts do not establish billing savings.
+
+Two development runs used 11,610 and 28,724 tokens, bringing the three-run total to 69,174. Literal counting was added after the live test. In offline replay, requiring two occurrences of “步骤” blocked the original three-case draft before any CLI call and accepted the corrected text. Fixtures also verified two fresh reviews on a cache hit and retrying just the missing response after restart. These tests are excluded from measured savings.
+
 ### v0.9.0 measured usage
 
 The same Chinese handoff design task used the same parent material, issues H1 and H2, roles, cross-review assignments, two-round limit and budgets. The v0.8.0 baseline uses previously recorded live CLI counters to avoid repeat spending. Both reviewers approved the same draft on the first round, quoted its text and acknowledged both issues. No issues remained. Separate local CLI fixtures tested rate limits, forced interruption, restart recovery and successive incremental reviews.
