@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { commandDirectories, locateCommand } from './local.mjs'
-import { quotaDiagnostic, quotaMessage, quotaNotice } from './quota.mjs'
+import { quotaDiagnostic, quotaError, quotaMessage, quotaNotice } from './quota.mjs'
 
 // No request data becomes an executable, command-line option, path or shell script.
 const programs = {
@@ -129,11 +129,105 @@ const needsLogin = (text) =>
     text,
   )
 
-function execute(name, options, input, signal, probe) {
+const count = (value) => Number.isSafeInteger(value) && value >= 0
+
+// Return no reading for missing/invalid counters so the caller can estimate.
+// Keep cached tokens inside the input count, regardless of the CLI's convention.
+function usageFor(name, data) {
+  let inputTokens = 0,
+    outputTokens = 0,
+    cachedTokens = 0
+  if (name === 'gemini') {
+    for (const model of Object.values(data?.stats?.models ?? {})) {
+      const tokens = model?.tokens
+      if (!tokens) return
+      const { cached = 0, tool = 0, thoughts = 0, candidates, total = 0 } = tokens
+      const prompt =
+        tokens.prompt ?? (count(tokens.input) && count(cached) ? tokens.input + cached : undefined)
+      if (![prompt, cached, candidates, thoughts, tool, total].every(count) || cached > prompt) return
+      inputTokens += prompt + tool
+      outputTokens += Math.max(candidates + thoughts, total - prompt - tool)
+      cachedTokens += cached
+    }
+  } else {
+    const usage = data?.usage
+    const creation = name === 'claude' ? (usage?.cache_creation_input_tokens ?? 0) : 0
+    cachedTokens = (name === 'claude' ? usage?.cache_read_input_tokens : usage?.cached_input_tokens) ?? 0
+    if (![usage?.input_tokens, usage?.output_tokens, creation, cachedTokens].every(count)) return
+    inputTokens = usage.input_tokens + (name === 'claude' ? creation + cachedTokens : 0)
+    outputTokens = usage.output_tokens
+  }
+  if (!count(inputTokens + outputTokens) || !inputTokens || !outputTokens || cachedTokens > inputTokens)
+    return
+  return { inputTokens, outputTokens, cachedTokens }
+}
+
+// Discard all non-answer events (including reasoning and diagnostics) as they
+// arrive. A partial stream is never an answer, even if an agent message arrived.
+function codexStream() {
+  let answer,
+    usage,
+    complete = false
+  const fail = () => {
+    throw new Error('codex 未成功完成请求')
+  }
+  return {
+    read(line, partial = false) {
+      if (!line.trim()) return true
+      let event
+      try {
+        event = JSON.parse(line)
+      } catch {
+        if (quotaDiagnostic(line)) throw new Error(quotaMessage)
+        if (partial) return false
+        fail()
+      }
+      const diagnostic = event?.error?.message ?? event?.error ?? event?.message
+      if (quotaError(event) || (typeof diagnostic === 'string' && quotaDiagnostic(diagnostic)))
+        throw new Error(quotaMessage)
+      if (
+        [
+          'turn.failed',
+          'turn.aborted',
+          'turn.cancelled',
+          'turn.canceled',
+          'turn.interrupted',
+          'error',
+        ].includes(event?.type)
+      )
+        fail()
+      if (event?.type === 'item.completed' && event.item?.type === 'agent_message') {
+        if (quotaNotice(event.item.text)) throw new Error(quotaMessage)
+        answer = event.item.text
+      }
+      if (event?.type === 'turn.completed') {
+        if (complete) fail()
+        usage = usageFor('codex', event)
+        complete = true
+      }
+      return true
+    },
+    finish() {
+      if (!complete) fail()
+      return { output: answer, usage }
+    },
+  }
+}
+
+function execute(name, options, input, signal, probe, metered) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(cancelled())
     const failure = new Error(name + ' 调用失败，请检查 CLI 版本、登录及权限')
-    const args = probe ? ['--version'] : programs[name].args
+    const args = probe ? ['--version'] : [...programs[name].args]
+    // Optional host setting only. Never take CLI flags or model names from task content.
+    if (!probe && name === 'gemini' && process.env.AIHOOK_GEMINI_MODEL) {
+      const model = process.env.AIHOOK_GEMINI_MODEL
+      if (!/^gemini-[a-z0-9][a-z0-9.-]{0,78}$/.test(model))
+        return reject(new Error('Gemini CLI 模型名称无效'))
+      args.unshift('--model', model)
+    }
+    const streamAnswer = metered && name === 'codex' && !probe ? codexStream() : null
+    if (streamAnswer) args.splice(1, 0, '--json')
     let child
     try {
       const { path } = locateCommand(name, options.env.PATH.split(delimiter))
@@ -147,6 +241,8 @@ function execute(name, options, input, signal, probe) {
     let total = 0
     let error
     let authError = false
+    let rateLimited = false
+    const perMinute = /requests? per minute limit exceeded|requestsperminuteperprojectpermodel/i
     function stop(reason) {
       if (error) return
       error = reason
@@ -170,9 +266,24 @@ function execute(name, options, input, signal, probe) {
       stream.on('data', (chunk) => {
         total += Buffer.byteLength(chunk)
         if (total > 1024 * 1024) return stop(new Error(name + ' 输出超过 1 MiB'))
+        if (streamAnswer && stream === child.stdout) {
+          if (error) return
+          const lines = (pending + chunk).split(/\r?\n/)
+          pending = lines.pop()
+          try {
+            for (const line of lines) streamAnswer.read(line)
+            if ((pending.length <= 2048 || pending.endsWith('}')) && streamAnswer.read(pending, true))
+              pending = ''
+          } catch (e) {
+            stop(e)
+          }
+          return
+        }
         // Never include potentially sensitive diagnostic output in task logs.
         if (stream === child.stdout) chunks.push(chunk)
         if (probe || error) return
+        if (name === 'gemini' && stream === child.stderr && perMinute.test(pending + chunk))
+          rateLimited = true
         if (name === 'claude' && stream === child.stderr && needsLogin(pending + chunk)) authError = true
         // A CLI may wait or retry after a billing error. End its process group
         // on the first complete diagnostic, including fragmented UTF-8 lines.
@@ -191,6 +302,13 @@ function execute(name, options, input, signal, probe) {
         }
       })
       stream.on('end', () => {
+        if (streamAnswer && stream === child.stdout && !error) {
+          try {
+            streamAnswer.read(pending)
+          } catch (e) {
+            stop(e)
+          }
+        }
         if (!probe && stream === child.stderr && quotaDiagnostic(pending)) stop(new Error(quotaMessage))
       })
     }
@@ -208,23 +326,31 @@ function execute(name, options, input, signal, probe) {
       }
       if (!error && !probe && code !== 0 && name === 'claude' && (authError || needsLogin(output)))
         return reject(new Error(claudeLogin))
+      if (!error && code !== 0 && name === 'gemini' && (rateLimited || perMinute.test(output)))
+        return reject(new Error(name + ' 请求过于频繁，请稍后再试'))
       if (error || code !== 0) return reject(error || failure)
-      resolve(output)
+      try {
+        resolve(streamAnswer ? streamAnswer.finish() : { output })
+      } catch (e) {
+        reject(e)
+      }
     })
     child.stdin.end(input)
   })
 }
 
-async function run(name, input, signal, probe = false) {
+async function run(name, input, signal, probe = false, onUsage) {
   if (process.platform === 'win32') throw new Error('本地 CLI 连接目前仅支持 macOS 和 Linux')
   if (signal?.aborted) throw cancelled()
   const cwd = await mkdtemp(join(tmpdir(), 'aihook-cli-'))
   try {
     const env = environment(name, probe)
     if (name === 'gemini' && !probe) await prepareGemini(cwd)
-    const output = await execute(name, { cwd, env }, input, signal, probe)
+    const metered = typeof onUsage === 'function'
+    const { output, usage } = await execute(name, { cwd, env }, input, signal, probe, metered)
     if (probe) return /\d+\.\d+\.\d+/.test(output)
     let text = output
+    let measured = usage
     if (name !== 'codex') {
       let parsed
       try {
@@ -235,6 +361,7 @@ async function run(name, input, signal, probe = false) {
       text = name === 'gemini' ? parsed?.response : parsed?.result
       if (name === 'claude' && parsed?.is_error && needsLogin(text)) throw new Error(claudeLogin)
       if (parsed?.error || parsed?.is_error) throw new Error(name + ' 未成功完成请求')
+      if (metered) measured = usageFor(name, parsed)
     }
     if (typeof text !== 'string' || !text.trim()) throw new Error(name + ' 未返回可用文本')
     if (quotaNotice(text)) throw new Error(quotaMessage)
@@ -242,6 +369,7 @@ async function run(name, input, signal, probe = false) {
     if (Object.entries(env).some(([key, value]) => /_KEY$|_TOKEN$/.test(key) && text.includes(value))) {
       throw new Error(name + ' 响应中包含连接凭据，内容已拦截')
     }
+    if (measured) onUsage(measured)
     return text.trim()
   } finally {
     await rm(cwd, { recursive: true, force: true })
@@ -258,7 +386,7 @@ export async function probeCli() {
   return Object.fromEntries(entries)
 }
 
-export async function invokeCli(endpoint, { system = '', prompt, signal }) {
+export async function invokeCli(endpoint, { system = '', prompt, signal, onUsage }) {
   const name = endpoint.model
   if (endpoint.kind !== 'cli' || typeof name !== 'string' || !Object.hasOwn(programs, name)) {
     throw new Error('不支持的本地 CLI')
@@ -268,5 +396,5 @@ export async function invokeCli(endpoint, { system = '', prompt, signal }) {
   const input = '仅作文本协作，不使用工具或读取本地文件。\n' + system + '\n\n' + prompt
   if (Buffer.byteLength(input) > 1024 * 1024) throw new Error('CLI 输入超过 1 MiB')
   // In Gemini CLI, an @ reference may be interpreted as a local file request.
-  return run(name, name === 'gemini' ? input.replaceAll('@', '\\u0040') : input, signal)
+  return run(name, name === 'gemini' ? input.replaceAll('@', '\\u0040') : input, signal, false, onUsage)
 }

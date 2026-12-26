@@ -35,7 +35,38 @@ Media support depends on the model and the upload limits in the workbench.
 
 ## Focused discussion and review
 
-In v0.6.0, choose a discussion mode in **Team**. A team can mix CLI, model API, local Ollama and A2A connections.
+### Adaptive review and budgets
+
+Live desktop tasks default to **Adaptive review**. Members propose independently and the lead resolves disagreements in a merged draft. Identical proposals skip the merge call. In one call each assigned reviewer checks a peer's contribution and the same draft against the original goal and open issues. Missing evidence or acknowledgments block approval.
+
+- Only substantive objections trigger a revision. The lead receives the last draft and open blockers. Every reviewer must check the new draft. The task stops in **Needs review** if the draft repeats an earlier rejection after whitespace normalization, or the only errors concern review formatting.
+- History is opt-in. **Incremental handoff** sends the earlier goal and the latest draft or last proposal per member, omits the duplicate issue summary and rebuilds the open list from local records. Turning it off sends the original result. Both modes clip the body to 16,000 characters and send the issue list separately.
+- Two members need up to five calls initially and three per revision. Two rounds allow eight calls in adaptive mode and eighteen in full mode. Review only uses one call per member under review. The hard limit counts workspace requests, including failures. Internal CLI requests can be higher.
+- The confirmation screen suggests 100,000 tokens and a call limit based on team size. Change or clear either field. If the next concurrent batch cannot fit, none of it is sent. History and audit exports show usage. Each new task or manual review has its own budget.
+- For admission, the workspace rounds visible input bytes in UTF-8 divided by three up to the next integer. It adds the highest observed extra input for that connection in this task and reserves 512 output tokens per request (1,024 for synthesis). Reported usage replaces estimates when available. Input includes cached tokens. Without a report the workspace estimates from visible text. Hidden prompts, media, reasoning and concurrent responses can exceed the budget. Consult the provider for actual charges.
+
+Clients calling `/api/tasks` may set `auditMode` to `"adaptive"` or `"full"`, `incremental` to a boolean, and integer limits `callBudget` (1–100) and `tokenBudget` (1–10,000,000). Omitting the mode preserves full review for older clients. Omitted limits are unset. Offline demos use no model calls.
+
+### Same-task comparison
+
+The task called for a revised cross-CLI handoff rule and two acceptance cases. Both runs used the same prompt, parent record, two open issues, roles, cross-review assignments and two-round limit. The baseline comes from a saved live run. The previous 54 successful responses covered four collaborations and two review-only runs. This table compares just the matching task.
+
+| Metric | v0.6.0 full | v0.7.0 adaptive |
+| --- | ---: | ---: |
+| Successful responses | 11 | 5 |
+| Estimated visible input tokens for successful requests | 40,939 | 15,188 |
+| Open issues at the end | 4 | 0 |
+| Result | Needs review | Both reviewers approved |
+
+The test harness kept the first Codex proposal. After three per-minute request limits on Gemini 3 Flash, it resumed on the same account with Gemini CLI set to Gemini 3.1 Flash Lite. The eight attempts include those three failures. Both reviewers quoted the same draft and acknowledged H1 and H2. The app does not automatically retry or switch models.
+
+The five successful calls reported 70,503 tokens, including 69,115 input (19,584 cached) and 1,388 output. Failed requests lacked usage reports and added an estimated 6,627 input tokens. The visible input estimate uses each engine's system instructions and task text, replaying saved responses on the older engine. Each request rounds UTF-8 bytes divided by three up to the nearest integer. Incomplete baseline usage and the change in Gemini model prevent a direct billing comparison. Results on other tasks may vary.
+
+Optionally set `AIHOOK_GEMINI_MODEL=gemini-3.1-flash-lite` before launching the workspace to choose a model available to your account. Leave it unset to use your local Gemini CLI default.
+
+### Discussion in full review
+
+Choose a discussion mode in **Team** for full review. A team can mix CLI, model API, local Ollama and A2A connections.
 
 | Mode | When to use it | Proposals sent to each member during discussion |
 | --- | --- | --- |
@@ -50,7 +81,7 @@ With three members, A responds to B, B to C and C to A. If another round is need
 
 **Design references** include cross-CLI threads in [Agent Relay](https://github.com/AgentWorkforce/relay#messaging), linked replies in [Agent Mail](https://github.com/Dicklesworthstone/mcp_agent_mail_rust) and context handoffs in [PAL's clink](https://github.com/BeehiveInnovations/pal-mcp-server/blob/main/docs/tools/clink.md). AIHook links messages in the local task record and keeps the existing call limit. No additional service is required.
 
-Run `node --test server/engine.test.mjs server/cli.test.mjs server/interop.test.mjs server/gateway.test.mjs` to check routing, reviews and transports. These tests use temporary CLI substitutes and loopback services. Verify interoperability with your own providers separately.
+Run `node --test server/engine.test.mjs server/budget.test.mjs server/cli.test.mjs server/interop.test.mjs server/gateway.test.mjs` to check routing, reviews and transports. These tests use temporary CLI substitutes and loopback services. Verify interoperability with your own providers separately.
 
 ### Carry open issues into a new task
 
@@ -60,7 +91,7 @@ Run `node --test server/engine.test.mjs server/cli.test.mjs server/interop.test.
 
 ### Repeat only the final review
 
-A text-only live task qualifies when it used no attachments or skills, its proposals passed review and the merged draft failed final review. Keep the original task and its complete proposal, response and review history. If there is no merged draft or the record is incomplete, carry the issues into a new task instead.
+A text-only live task qualifies when it used no attachments or skills and the merged draft failed final review. Adaptive tasks also qualify when a budget stopped all final votes after the draft was created. Keep the original task and its complete proposal, response and review history. If there is no merged draft or the record is incomplete, carry the issues into a new task instead.
 
 1. Open **Audit → Review original draft**. Choose **Confirm and review** to keep the text unchanged. To make changes, choose **Edit before review**, edit the text and select **Confirm and review revision**.
 2. Before confirming, verify each recipient. AIHook matches current connections by the names of the original members and reviewers. Add any missing connections under the same names. A matching name can point to a different account. Check the service URL and model or the active login for a local CLI.

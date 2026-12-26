@@ -441,3 +441,42 @@ test('explicit follow-up restores legacy open issues independently of the clippe
   await request('stop', fresh)
   assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), prior)
 })
+
+test('API validates task budgets and persists real stop counters without accepting client usage', async (t) => {
+  const { request, restart, finished } = await fixture(t)
+  for (const bad of [
+    { callBudget: 0 },
+    { callBudget: '5' },
+    { callBudget: 101 },
+    { tokenBudget: 1.5 },
+    { tokenBudget: null },
+    { tokenBudget: 10000001 },
+    { auditMode: 'skip' },
+    { incremental: 'true' },
+  ]) {
+    await request('tasks', { ...task, ...bad }, { denied: true })
+  }
+  const members = []
+  for (const model of ['codex', 'gemini'])
+    members.push(await request('endpoints', { name: model, model, kind: 'cli' }))
+  const participants = members.map(({ id }, i) => ({ id, auditorId: members[1 - i].id }))
+  const { id } = await request('tasks', {
+    ...task,
+    mode: 'live',
+    participants,
+    auditMode: 'adaptive',
+    tokenBudget: 1,
+    callBudget: 8,
+    usage: { calls: 88 },
+  })
+  const job = await finished(id)
+  assert.equal(job.usage.calls, 0)
+  assert.equal(job.usage.stop, 'tokens')
+  assert.equal(job.status, 'needs_review')
+  await restart()
+  const state = await request('state')
+  assert.deepEqual(state.history[0].usage, job.usage)
+  assert.equal(state.history[0].callBudget, 8)
+  assert.equal(state.history[0].tokenBudget, 1)
+  assert.equal(state.task.auditMode, 'adaptive')
+})

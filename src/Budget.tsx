@@ -1,0 +1,239 @@
+import { useState } from 'react'
+import { locale, tr } from './i18n'
+import type { AuditMode, Discussion, RecordHead, Task, Usage } from './model'
+import { Tick } from './ui'
+import './budget.css'
+
+const format = (value: number) => value.toLocaleString(locale())
+const modeLabel = (mode: AuditMode) =>
+  mode === 'adaptive' ? tr('按需审计', 'Adaptive review') : tr('完整审计', 'Full review')
+const estimateNote = () =>
+  tr(
+    '发起前按工作台可见文本估算，收到 CLI 用量后按回报扣账。单次或并发请求可能超出 token 预算，实际费用以服务商为准。',
+    'The workspace checks visible text estimates before sending and uses CLI totals when reported. Single or concurrent calls can exceed the token budget. Provider charges may differ.',
+  )
+
+export function callLimit(mode: AuditMode, members: number, rounds: number) {
+  return mode === 'adaptive' ? 2 * members + 1 + (rounds - 1) * (members + 1) : (4 * members + 1) * rounds
+}
+
+export function AuditOptions({
+  mode,
+  change,
+  members,
+  rounds,
+  lead,
+  discussion,
+}: {
+  mode: AuditMode
+  change: (mode: AuditMode) => void
+  members: number
+  rounds: number
+  lead: string
+  discussion: Discussion
+}) {
+  return (
+    <div className="budget-options">
+      <div className="row" role="group" aria-label={tr('审计方式', 'Review mode')}>
+        {(['adaptive', 'full'] as const).map((key) => (
+          <button
+            key={key}
+            aria-label={modeLabel(key)}
+            aria-pressed={mode === key}
+            onClick={() => change(key)}
+            className={'choice flex ' + (mode === key ? 'on' : '')}
+          >
+            <div>
+              <b>{modeLabel(key)}</b>
+              <p>
+                {tr('最多 ', 'Up to ')}
+                {callLimit(key, members, rounds)}
+                {tr(' 次调用', ' calls')}
+              </p>
+            </div>
+            <Tick on={mode === key} />
+          </button>
+        ))}
+      </div>
+      <p className="muted">
+        {mode === 'adaptive'
+          ? tr(
+              `各自提案，${lead} 汇总。每位审计员一次核对指定成员的提案与合并稿，全体通过才完成。首轮最多 ${2 * members + 1} 次，后续每轮最多 ${members + 1} 次，修订无变化即停止。`,
+              `Each member proposes. ${lead} merges. Each reviewer checks the assigned proposal and draft together. All must approve. Up to ${2 * members + 1} calls initially and ${members + 1} per revision. Unchanged revisions stop the task.`,
+            )
+          : tr(
+              '每轮逐人讨论、交叉审计各份提案，再汇总并由全体终审。',
+              'Each round includes individual replies, cross-review of proposals, synthesis and final review by everyone.',
+            )}
+      </p>
+      {discussion === 'focused' && (
+        <p className="muted">
+          {mode === 'adaptive'
+            ? tr(
+                '定向讨论仅由汇总者对比各提案，跳过逐人回复。需要逐字引用时请选择完整审计。',
+                'In focused discussion only the lead compares proposals. Choose full review for individual replies with exact quotes.',
+              )
+            : tr(
+                '定向讨论要求逐字引用指定同伴的提案。引用无效将要求修订。审计员和汇总者也会看到相关内容。',
+                'Focused discussion requires an exact quote from the assigned peer. Invalid replies require revision. Reviewers and the lead also receive the relevant material.',
+              )}
+        </p>
+      )}
+    </div>
+  )
+}
+
+function validLimit(text: string, max: number) {
+  return text === '' || (/^\d+$/.test(text) && Number(text) >= 1 && Number(text) <= max)
+}
+
+export function useBudget(suggestedCalls: number) {
+  const [tokens, setTokens] = useState('100000')
+  // Follow team size and review mode only until the user sets or clears the limit.
+  const [custom, setCalls] = useState<string>()
+  const calls = custom ?? String(suggestedCalls)
+  const invalidTokens = !validLimit(tokens, 10_000_000)
+  const invalidCalls = !validLimit(calls, 100)
+  return {
+    tokens,
+    setTokens,
+    calls,
+    setCalls,
+    invalidTokens,
+    invalidCalls,
+    invalid: invalidTokens || invalidCalls,
+    reset() {
+      setTokens('100000')
+      setCalls(undefined)
+    },
+    limits: {
+      tokenBudget: tokens ? Number(tokens) : undefined,
+      callBudget: calls ? Number(calls) : undefined,
+    },
+  }
+}
+
+export function BudgetInputs({
+  budget,
+  firstRound,
+}: {
+  budget: ReturnType<typeof useBudget>
+  firstRound: number
+}) {
+  const placeholder = tr('不限', 'No limit')
+  return (
+    <div className="budget-options">
+      <div className="budget-fields">
+        <label>
+          {tr('Token 预算', 'Token budget')}
+          <input
+            inputMode="numeric"
+            placeholder={placeholder}
+            value={budget.tokens}
+            aria-invalid={budget.invalidTokens}
+            onChange={(e) => budget.setTokens(e.target.value)}
+          />
+        </label>
+        <label>
+          {tr('调用次数上限', 'Call limit')}
+          <input
+            inputMode="numeric"
+            placeholder={placeholder}
+            value={budget.calls}
+            aria-invalid={budget.invalidCalls}
+            onChange={(e) => budget.setCalls(e.target.value)}
+          />
+        </label>
+      </div>
+      {budget.invalid && (
+        <p role="alert" className="warn">
+          {tr(
+            '请输入整数，token 范围 1–10,000,000，调用次数 1–100，留空不限。',
+            'Enter whole numbers from 1–10,000,000 tokens and 1–100 calls, or leave blank for no limit.',
+          )}
+        </p>
+      )}
+      {!budget.invalid && budget.limits.callBudget !== undefined && budget.limits.callBudget < firstRound && (
+        <p className="warn" role="status">
+          {tr(
+            `首轮最多需要 ${firstRound} 次调用，当前上限可能中断终审。`,
+            `The first round may need up to ${firstRound} calls. This limit could interrupt final review.`,
+          )}
+        </p>
+      )}
+      <p className="muted">
+        {tr('留空不限。', 'Leave blank for no limit. ')}
+        {estimateNote()}
+      </p>
+    </div>
+  )
+}
+
+export function stopReason(stop: Usage['stop']) {
+  if (stop === 'tokens') return tr('token 预算不足，已停止', 'Stopped at token budget')
+  if (stop === 'calls') return tr('调用次数不足，已停止', 'Stopped at call limit')
+  if (stop === 'unchanged') return tr('修订无变化，已停止', 'Stopped on unchanged revision')
+}
+
+export function usageSummary({ usage, tokenBudget, callBudget }: RecordHead) {
+  if (!usage) return ''
+  const amount = (n: number, budget?: number) => format(n) + (budget ? ' / ' + format(budget) : '')
+  const calls = amount(usage.calls, callBudget)
+  const tokens = amount(usage.inputTokens + usage.outputTokens, tokenBudget)
+  return calls + tr(' 次调用 · ', ' calls · ') + (usage.estimatedCalls ? '≈' : '') + tokens + ' tokens'
+}
+
+function breakdown({ usage, auditMode, incremental, recheckOf }: Task) {
+  if (!usage) return []
+  const style = recheckOf ? tr('仅复核', 'Review only') : auditMode && modeLabel(auditMode)
+  const handoff =
+    incremental === undefined
+      ? ''
+      : incremental
+        ? tr('增量交接', 'Incremental handoff')
+        : tr('完整交接', 'Full handoff')
+  return [
+    [style, handoff].filter(Boolean).join(' · '),
+    tr('输入 ', 'Input ') +
+      format(usage.inputTokens) +
+      tr('（含缓存 ', ' (cached ') +
+      format(usage.cachedTokens) +
+      tr('）· 输出 ', ') · Output ') +
+      format(usage.outputTokens),
+    usage.estimatedCalls
+      ? tr(
+          `${usage.estimatedCalls} 次调用使用估算值`,
+          `${usage.estimatedCalls} ${usage.estimatedCalls === 1 ? 'call' : 'calls'} estimated`,
+        )
+      : usage.calls
+        ? tr('用量来自服务商回报', 'Provider-reported usage')
+        : '',
+  ].filter(Boolean)
+}
+
+export function usageReport(task: Task) {
+  if (!task.usage) return []
+  return [
+    '## ' + tr('调用与预算', 'Usage and limits'),
+    usageSummary(task),
+    stopReason(task.usage.stop),
+    ...breakdown(task),
+    estimateNote(),
+  ].filter(Boolean)
+}
+
+export function TaskUsage({ task }: { task: Task }) {
+  if (!task.usage) return null
+  return (
+    <details className="task-usage">
+      <summary>
+        {usageSummary(task)}
+        {task.usage.stop && <span className="warn">{stopReason(task.usage.stop)}</span>}
+      </summary>
+      {breakdown(task).map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+      <p>{estimateNote()}</p>
+    </details>
+  )
+}

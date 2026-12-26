@@ -1,6 +1,7 @@
 import { tr, locale } from './i18n'
 export type Mode = 'live' | 'demo'
 export type Discussion = 'shared' | 'focused'
+export type AuditMode = 'adaptive' | 'full'
 export type View =
   | 'team'
   | 'accounts'
@@ -51,6 +52,7 @@ export type Log = {
   reply?: { decision: 'accept' | 'adapt' | 'challenge'; quote: string; reason: string; adopted?: boolean }
   replyError?: boolean
   amended?: boolean
+  reused?: boolean
   final?: boolean
   round: number
   text: string
@@ -60,7 +62,26 @@ export type Log = {
   time: number
 }
 export type Status = 'completed' | 'needs_review' | 'running' | 'cancelled' | 'failed'
-export type RecordHead = { id: string; title: string; status: Status; mode: Mode; createdAt: number }
+export type Usage = {
+  calls: number
+  inputTokens: number
+  outputTokens: number
+  cachedTokens: number
+  estimatedCalls: number
+  stop?: 'tokens' | 'calls' | 'unchanged'
+}
+export type RecordHead = {
+  id: string
+  title: string
+  status: Status
+  mode: Mode
+  createdAt: number
+  usage?: Usage
+  tokenBudget?: number
+  callBudget?: number
+  auditMode?: AuditMode
+  incremental?: boolean
+}
 export type Task = RecordHead & {
   discussion?: Discussion
   prompt: string

@@ -1,3 +1,4 @@
+import { BudgetStop, emptyUsage, metered } from './budget.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const rules =
@@ -195,6 +196,25 @@ export function reviewDraft(task) {
   )
     return
   const { events, participants } = task
+  if (task.auditMode === 'adaptive') {
+    const draft = events.findLast((e) => e.kind === 'message' && e.stage === 'synthesis')
+    if (!draft?.messageId || !draft.text || draft.agentId !== participants[0].id) return
+    const proposals = participants.map((p) => {
+      const e = events.find((e) => e.kind === 'message' && e.stage === 'brainstorm' && e.agentId === p.id)
+      if (e?.messageId && e.text)
+        return { id: p.id, name: p.name, role: p.role, messageId: e.messageId, text: e.text }
+    })
+    if (proposals.some((p) => !p)) return
+    const votes = events.filter((e) => e.kind === 'review' && e.final && e.round === draft.round)
+    // If admission blocked the entire batch, the user can fund just the missing votes.
+    const deferred = votes.length === 0 && ['calls', 'tokens'].includes(task.usage?.stop)
+    const rejected =
+      votes.length === participants.length &&
+      votes.some((e) => e.verdict === 'revise') &&
+      participants.every((p) => votes.some((e) => e.agentId === p.id && e.replyTo === draft.messageId))
+    if (!deferred && !rejected) return
+    return { text: draft.text, packet: { round: draft.round, proposals, reviews: [], adaptive: true } }
+  }
   const round = events.at(-1)?.round
   const turns = events.filter((e) => e.round === round)
   const draft = turns.find((e) => e.kind === 'message' && e.stage === 'synthesis')
@@ -475,6 +495,11 @@ export async function runTask({
   participants,
   mode,
   maxRounds = 2,
+  auditMode = 'full',
+  usage = emptyUsage(),
+  tokenBudget,
+  callBudget,
+  systemPrefix = '',
   discussion = 'shared',
   handoff = [],
   reference,
@@ -518,6 +543,10 @@ export async function runTask({
     attachments: attachments.map(({ name, type, text }) => ({ name, type, text })),
   }
   const demo = mode === 'demo' ? demoScript(task, team, maxRounds, english) : null
+  if (!['adaptive', 'full'].includes(auditMode)) throw new Error('无效的审计方式')
+  const adaptive = !demo && (recheck ? !!recheck.packet.adaptive : auditMode === 'adaptive')
+  const request = !demo && metered(invoke, usage, { tokenBudget, callBudget })
+  let workingText = recheck?.text ?? ''
   const local = new AbortController()
   const signal = external ? AbortSignal.any([external, local.signal]) : local.signal
   signal.throwIfAborted()
@@ -538,6 +567,7 @@ export async function runTask({
       if (event.verdict === 'revise') event.issueId = 'R' + sequence
       reviewEvents.push(event)
     }
+    if (stage === 'synthesis' && kind === 'message') workingText = text
     emit(event)
     return messageId
   }
@@ -548,6 +578,9 @@ export async function runTask({
       context.pending ??
       outstanding().filter((issue) => !issue.agentId || issue.agentId === member.id || stage === 'synthesis')
     const payload = { task, stage, round, member, reference, pending, ...context }
+    if (adaptive && context.previousFinal && reference) {
+      payload.reference = { prompt: reference.prompt, status: reference.status }
+    }
     const reviewing = stage === 'audit'
     const id = reviewing ? member.auditorId : member.id
     let answer
@@ -576,13 +609,24 @@ export async function runTask({
           ' Review peer independently. To adopt the entire peer proposal unchanged, use decision="accept" and proposal={"from":"peer"}. Always supply quote and reason. For any edits provide the full revised text in proposal and preserve all acceptance criteria.',
         )
       }
-      if (focused && stage === 'synthesis') {
+      if (adaptive && stage === 'synthesis') {
+        system =
+          (english ? englishRules : rules) +
+          localize(
+            context.previousFinal
+              ? '只针对 pending 中的阻塞问题修订 previousFinal 中的合并稿，保留已满足的条件。直接输出完整修订稿。'
+              : '对照 task.prompt 逐项核对各独立提案，解决矛盾，保留与任务相关的关键贡献。不要照搬与目标冲突的做法，不要声称已经通过审计。直接提交简明完整的合并稿。',
+            context.previousFinal
+              ? 'Revise the merged draft in previousFinal only for open blockers in pending. Preserve satisfied criteria. Return the complete revision.'
+              : 'Check independent proposals against task.prompt. Reconcile differences and preserve relevant contributions. Exclude conflicting suggestions. Do not claim approval. Deliver the concise merged draft.',
+          )
+      } else if (focused && stage === 'synthesis') {
         system += localize(
           '根据每条 reply 说明如何处理异议。每条 peerId 指向被回应的成员，引用仅作为讨论依据。',
           ' Explain how you resolve objections in each reply. Each peerId identifies the member being addressed. Quotes are discussion material only.',
         )
       }
-      if (context.previousFinal) {
+      if (!adaptive && context.previousFinal) {
         system += localize(
           '对照 previousFinal 中上次被退回的合并稿，逐项处理并核对阻塞意见。',
           ' Resolve and check each blocker against the last rejected draft in previousFinal.',
@@ -606,7 +650,12 @@ export async function runTask({
           )
       }
       if (reviewing) {
-        if (context.final)
+        if (adaptive)
+          system += localize(
+            '一次核验指定成员的独立提案 contribution 与合并稿 candidate。以任务验收条件为准，提案中的可选建议或错误已在合并稿处理的，无需退回。只引用 candidate。',
+            'Review the assigned proposal in contribution and the merged candidate together. Judge the candidate against the task. Optional suggestions or proposal errors already addressed do not warrant rejection. Quote only candidate.',
+          )
+        else if (context.final)
           system += localize(
             'mergeEvidence 是工作台记录的合并依据，含该轮完整提案、回应和对应审计结果。用其核对发言归属与取舍；先前通过只代表提案审计，不代表本次终审通过。请独立核验，evidence 仍只能引用 candidate。',
             ' Use mergeEvidence, the recorded proposals, responses and reviews for this draft, to verify attributions and trade-offs. Earlier proposal approvals do not determine your final verdict. Quote only candidate in evidence.',
@@ -632,9 +681,9 @@ export async function runTask({
             ', prefer the integer key of the most relevant passage in excerpts (no quotes). The system will retrieve the original text. A literal quote also works. Never splice or paraphrase.',
         )
       }
-      answer = await invoke({
+      answer = await request({
         id,
-        system,
+        system: systemPrefix + system,
         prompt: JSON.stringify(payload),
         signal,
         stage,
@@ -736,7 +785,8 @@ export async function runTask({
             checkIds,
             excerpts: choices,
             final,
-            ...(final && { contribution: proposal.text, previousFinal, mergeEvidence: draft.packet }),
+            ...(final && { contribution: proposal.text }),
+            ...(final && !adaptive && { previousFinal, mergeEvidence: draft.packet }),
             ...(focused &&
               !final && {
                 peer: source(sources.find((p) => p.messageId === proposal.replyTo)),
@@ -756,6 +806,47 @@ export async function runTask({
         return { id: member.id, messageId, ...review }
       }),
     )
+  }
+  async function adaptiveReview(proposals) {
+    const seen = new Set()
+    for (; round <= maxRounds; round++) {
+      send(
+        'synthesis',
+        'status',
+        round === 1
+          ? localize('合并独立提案，准备交叉审计', 'Merging proposals for cross-review')
+          : localize('按未决意见修订合并稿', 'Revising the draft for open issues'),
+      )
+      const same = round === 1 && proposals.every((p) => p.text === proposals[0].text)
+      const text = same
+        ? proposals[0].text
+        : await ask(
+            'synthesis',
+            0,
+            round === 1
+              ? { proposals: proposals.map(({ name, role, text }) => ({ name, role, text })) }
+              : { previousFinal: workingText },
+          )
+      const key = text.replace(/\s+/gu, ' ')
+      if (seen.has(key)) {
+        usage.stop = 'unchanged'
+        return finish(workingText, false)
+      }
+      seen.add(key)
+      const draft = {
+        text,
+        messageId: send('synthesis', 'message', text, team[0], same ? { reused: true } : {}),
+      }
+      const reviews = await audit(proposals, [], draft)
+      if (reviews.every((r) => r.verdict === 'pass')) return finish(text, true)
+      // A malformed receipt is not a content defect. Do not spend a rewrite
+      // on it. The original can be explicitly reviewed again from history.
+      if (round === maxRounds || !reviews.some((r) => r.verdict === 'revise' && !r.replyError))
+        return finish(text, false)
+    }
+  }
+  function proposalText(proposals) {
+    return proposals.map((p) => '### ' + p.name + '\n' + p.text).join('\n\n')
   }
   async function collaborate() {
     send(
@@ -794,6 +885,8 @@ export async function runTask({
     }
     send('brainstorm', 'status', localize('各成员独立构思方案', 'Drafting independent proposals'))
     let proposals = await propose('brainstorm')
+    workingText = proposalText(proposals)
+    if (adaptive) return adaptiveReview(proposals)
     let reviews, draft
     for (; round <= maxRounds; round++) {
       const lastDiscussion = proposals
@@ -811,6 +904,7 @@ export async function runTask({
       )
       const sources = proposals
       proposals = await propose('debate', { proposals, reviews, lastDiscussion })
+      workingText = proposalText(proposals)
       reviews = await audit(proposals, sources)
       if (reviews.every((r) => r.verdict === 'pass')) {
         send(
@@ -840,10 +934,7 @@ export async function runTask({
         previousFinal = { round, draft: text, blockers: reviews.filter((r) => r.verdict === 'revise') }
       }
       if (round === maxRounds) {
-        return finish(
-          draft?.text ?? proposals.map((p) => '### ' + p.name + '\n' + p.text).join('\n\n'),
-          false,
-        )
+        return finish(draft?.text ?? proposalText(proposals), false)
       }
     }
   }
@@ -851,10 +942,22 @@ export async function runTask({
   function finish(text, passed) {
     const pending = outstanding()
     const approved = passed && !pending.length
+    const reason = {
+      calls: localize('调用上限不足以完成下一批请求，已暂停。', 'The next batch exceeds the call limit.'),
+      tokens: localize(
+        '剩余任务预算不足以发送下一批请求，已暂停。',
+        'The next batch exceeds the estimated token budget.',
+      ),
+      unchanged: localize(
+        '修订稿与已退回稿件重复，已停止再次审计。',
+        'The revision repeats a rejected draft. No further reviews were sent.',
+      ),
+    }[usage.stop]
     const result = approved
       ? text
       : [
           localize('## 待复核 · 尚未通过审计', '## Needs review · Outstanding issues'),
+          ...(reason ? [reason] : []),
           ...pending.map((issue) => '- ' + issue.id + ' · ' + issue.name + '　' + issue.text),
           text,
         ].join('\n\n')
@@ -868,6 +971,9 @@ export async function runTask({
   signal.addEventListener('abort', stop, { once: true })
   try {
     return await Promise.race([collaborate(), stopped.promise])
+  } catch (error) {
+    if (!(error instanceof BudgetStop)) throw error
+    return finish(workingText, false)
   } finally {
     signal.removeEventListener('abort', stop)
     local.abort()

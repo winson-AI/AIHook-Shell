@@ -159,6 +159,8 @@ test('a fresh review confirms actual recipients and leaves unsent input untouche
       mode: 'live',
       parentId: 'review-test',
       recheck: true,
+      tokenBudget: 100000,
+      callBudget: 2,
       participants: [
         { id: 'new-c', role: 'Review', auditorId: 'new-g' },
         { id: 'new-g', role: 'Review', auditorId: 'new-c' },

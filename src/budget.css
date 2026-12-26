@@ -1,0 +1,34 @@
+.budget-options {
+  display: grid;
+  gap: 8px;
+}
+.budget-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.budget-fields input[aria-invalid='true'] {
+  border-color: #ffbc85;
+}
+.task-usage {
+  flex: none;
+  max-height: 35dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.task-usage summary {
+  color: var(--violet);
+  cursor: pointer;
+}
+.task-usage .warn {
+  display: block;
+}
+.task-usage p {
+  margin-top: 4px;
+}

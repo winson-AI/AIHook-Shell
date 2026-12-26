@@ -270,8 +270,44 @@ function mediaParts(kind, attachments) {
   return files
 }
 
-export async function invokeAgent(endpoint, { system = '', prompt, signal, attachments = [], conversation }) {
-  let session
+// Chat Completions and Gemini include cache hits in the prompt. Anthropic
+// accounts for ordinary inputs, cache writes and cache reads separately.
+function providerUsage(kind, usage) {
+  if (!isRecord(usage)) return
+  let input,
+    output,
+    cached = 0,
+    extraInput = 0,
+    thoughts = 0
+  if (kind === 'openai') {
+    input = usage.prompt_tokens
+    output = usage.completion_tokens
+    cached = usage.prompt_tokens_details?.cached_tokens ?? 0
+  } else if (kind === 'anthropic') {
+    input = usage.input_tokens
+    output = usage.output_tokens
+    cached = usage.cache_read_input_tokens ?? 0
+    extraInput = usage.cache_creation_input_tokens ?? 0
+  } else if (kind === 'gemini') {
+    input = usage.promptTokenCount
+    output = usage.candidatesTokenCount
+    cached = usage.cachedContentTokenCount ?? 0
+    extraInput = usage.toolUsePromptTokenCount ?? 0
+    thoughts = usage.thoughtsTokenCount ?? 0
+  }
+  if (![input, output, cached, extraInput, thoughts].every((n) => Number.isSafeInteger(n) && n >= 0)) return
+  if (kind !== 'anthropic' && cached > input) return
+  const inputTokens = input + extraInput + (kind === 'anthropic' ? cached : 0)
+  const outputTokens = output + thoughts
+  if (!inputTokens || !outputTokens || !Number.isSafeInteger(inputTokens + outputTokens)) return
+  return { inputTokens, outputTokens, cachedTokens: cached }
+}
+
+export async function invokeAgent(
+  endpoint,
+  { system = '', prompt, signal, attachments = [], conversation, onUsage },
+) {
+  let session, usage
   const output = await operation(endpoint, signal, 120_000, async (ctx) => {
     const { kind, model } = endpoint
     if (kind === 'a2a') {
@@ -299,6 +335,7 @@ export async function invokeAgent(endpoint, { system = '', prompt, signal, attac
       const data = await post(ctx, { model, messages }, { url: base + '/chat/completions' })
       const choice = data?.choices?.[0]
       if (choice?.finish_reason === 'length') throw new GatewayError('模型输出已截断')
+      usage = data?.usage
       return checkedText(choice?.message?.content)
     }
     if (kind === 'anthropic') {
@@ -309,6 +346,7 @@ export async function invokeAgent(endpoint, { system = '', prompt, signal, attac
         { url: base + '/messages' },
       )
       if (data?.stop_reason === 'max_tokens') throw new GatewayError('模型输出已截断')
+      usage = data?.usage
       return checkedText(partsText(data?.content))
     }
     const name = encodeURIComponent(model.replace(/^models\//, ''))
@@ -322,6 +360,7 @@ export async function invokeAgent(endpoint, { system = '', prompt, signal, attac
     )
     const candidate = data?.candidates?.[0]
     if (candidate?.finishReason === 'MAX_TOKENS') throw new GatewayError('模型输出已截断')
+    usage = data?.usageMetadata
     return checkedText(partsText(candidate?.content?.parts))
   })
   // Commit only after validation, including output secret and abort checks.
@@ -336,6 +375,10 @@ export async function invokeAgent(endpoint, { system = '', prompt, signal, attac
       a2aOwners.set(conversation.scope, owners)
     }
     a2aContexts.set(conversation, session)
+  }
+  if (typeof onUsage === 'function') {
+    const reading = providerUsage(endpoint.kind, usage)
+    if (reading) onUsage(reading)
   }
   return output
 }

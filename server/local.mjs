@@ -388,7 +388,7 @@ export function createDiscovery({ request = ollama, inspect = inspectCli, deskto
   }
   async function invoke(
     { model },
-    { system, prompt, signal, attachments = [], stage, discussion, excerptCount, checkIds },
+    { system, prompt, signal, attachments = [], stage, discussion, excerptCount, checkIds, onUsage },
   ) {
     const models = localModels(await request('tags', signal))
     if (!models.some((m) => m.name === model && m.digest === verified.get(model)?.digest))
@@ -447,6 +447,13 @@ export function createDiscovery({ request = ollama, inspect = inspectCli, deskto
     if (typeof answer === 'string' && quotaDiagnostic(answer)) throw Error(quotaMessage)
     if (data.done_reason === 'length') throw Error('本机模型输出已截断')
     if (!data.done || typeof answer !== 'string' || !answer.trim()) throw Error('本机模型未返回有效文本。')
+    const { prompt_eval_count: inputTokens, eval_count: outputTokens } = data
+    if (
+      typeof onUsage === 'function' &&
+      [inputTokens, outputTokens].every((n) => Number.isSafeInteger(n) && n > 0) &&
+      Number.isSafeInteger(inputTokens + outputTokens)
+    )
+      onUsage({ inputTokens, outputTokens, cachedTokens: 0 })
     return answer.trim()
   }
   return { scan, ping, invoke, state: () => snapshot, busy: () => checking }

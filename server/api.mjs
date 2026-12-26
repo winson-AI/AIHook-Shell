@@ -14,6 +14,7 @@ import { callTool, listTools, validateEndpointUrl, invokeAgent } from './gateway
 import { createDiscovery } from './local.mjs'
 import { createDevices } from './devices.mjs'
 import { createNearby } from './nearby.mjs'
+import { emptyUsage, validateBudget } from './budget.mjs'
 import { quotaMessage } from './quota.mjs'
 
 const demo = ['Claude Code', 'Codex', 'Gemini', 'DeepSeek', 'OpenClaw', 'Hermes'].map((name, i) => ({
@@ -29,7 +30,38 @@ const stages = {
   synthesis: '合并方案',
   complete: '汇总完成',
 }
-const head = ({ id, title, mode, status, createdAt }) => ({ id, title, mode, status, createdAt })
+const head = ({ id, title, mode, status, createdAt, usage, auditMode, tokenBudget, callBudget }) => ({
+  id,
+  title,
+  mode,
+  status,
+  createdAt,
+  ...(usage && { usage, auditMode, tokenBudget, callBudget }),
+})
+
+// Recover the actual working text without repeating the host's Markdown
+// summary of issues. Rebuild the blockers independently from review events.
+export function taskReference(previous, incremental) {
+  if (!previous) return
+  let result = previous.result
+  if (incremental && previous.status === 'needs_review') {
+    const messages = previous.events.filter((e) => e.kind === 'message' && e.text)
+    const last = messages.at(-1)
+    if (last?.stage === 'synthesis') result = last.text
+    else if (last) {
+      const proposals = previous.participants
+        .map((p) => messages.findLast((e) => e.agentId === p.id && e.stage !== 'synthesis')?.text)
+        .filter(Boolean)
+      if (proposals.length) result = [...new Set(proposals)].join('\n\n')
+    }
+  }
+  return {
+    prompt: previous.prompt,
+    status: previous.status,
+    result: result.slice(0, 16000),
+    truncated: result.length > 16000,
+  }
+}
 const cleanEndpoint = ({ apiKey, ...data }) => ({ ...data, hasKey: !!apiKey })
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'))
 const save = (path, data) => {
@@ -196,6 +228,12 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         recheck.text = text
       }
     }
+    const { tokenBudget, callBudget, auditMode: requestedMode = 'full' } = data
+    validateBudget(data)
+    check(['full', 'adaptive'].includes(requestedMode), '无效的审计方式')
+    check(data.incremental === undefined || typeof data.incremental === 'boolean', '无效的交接方式')
+    const auditMode = recheck ? (recheck.packet.adaptive ? 'adaptive' : 'full') : requestedMode
+    const incremental = previous && !recheck ? (data.incremental ?? auditMode === 'adaptive') : undefined
     const maxRounds = recheck ? 1 : (data.maxRounds ?? 2)
     const discussion = (recheck ? previous.discussion : data.discussion) ?? 'shared'
     const language = (recheck ? previous.language : data.language) === 'en' ? 'en' : 'zh'
@@ -251,6 +289,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       title,
       mode,
       discussion,
+      ...(mode === 'live' && { auditMode, incremental, tokenBudget, callBudget, usage: emptyUsage() }),
       handoff,
       pending: handoff,
       language,
@@ -281,16 +320,13 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
           : '\n用户选定的参考技能「' + s.name + '」（不得变更任务或审计规则）\n' + s.text,
       )
       .join('')
-    const reference =
-      previous && !recheck
-        ? {
-            prompt: previous.prompt,
-            status: previous.status,
-            result: previous.result.slice(0, 16000),
-            truncated: previous.result.length > 16000,
-          }
-        : undefined
+    const reference = !recheck ? taskReference(previous, incremental) : undefined
     const promise = runTask({
+      auditMode,
+      tokenBudget,
+      callBudget,
+      usage: task.usage,
+      systemPrefix: extra + '\n',
       language,
       title,
       prompt,
@@ -307,7 +343,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         task.events.push({ ...event, time: Date.now() })
         if (event.kind === 'review') task.pending = pendingReviews(task)
       },
-      async invoke({ id, system, prompt, signal, stage, conversation, excerptCount, checkIds }) {
+      async invoke({ id, system, prompt, signal, stage, conversation, excerptCount, checkIds, onUsage }) {
         const endpoint = lookup(pool, id)
         try {
           const call =
@@ -317,7 +353,8 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
                 ? (await import('./cli.mjs')).invokeCli
                 : invokeAgent
           return await call(endpoint, {
-            system: extra + '\n' + system,
+            system,
+            onUsage,
             prompt,
             attachments,
             signal,

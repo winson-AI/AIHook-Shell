@@ -93,6 +93,11 @@ export function TeamPanel({
               ))}
             </div>
             <p className="muted">
+              {mode === 'live' &&
+                tr(
+                  '按需审计由汇总者对比各提案。以下回应方式仅用于完整审计。',
+                  'In adaptive review the lead compares proposals. These replies apply to full review only. ',
+                )}
               {strategy === 'shared'
                 ? tr(
                     '每位成员阅读全部提案，自选同伴回应。',
@@ -230,7 +235,15 @@ export function ModePanel({
     </div>
   )
 }
-export function RoundsPanel({ rounds, change }: { rounds: number; change: (n: number) => void }) {
+export function RoundsPanel({
+  rounds,
+  change,
+  mode,
+}: {
+  rounds: number
+  change: (n: number) => void
+  mode: Mode
+}) {
   return (
     <div className="stack">
       <h3>{tr('最多审计轮数', 'Review limit')}</h3>
@@ -243,10 +256,15 @@ export function RoundsPanel({ rounds, change }: { rounds: number; change: (n: nu
         ))}
       </div>
       <p className="muted">
-        {tr(
-          '每轮先交叉讨论，再由指定审计员核对证据。汇总稿还会接受终审。任一项未通过会进入修订，达到上限后保留草稿并标记待复核。',
-          'Each round includes a discussion and an independent review. The merged result gets a final check. Failed reviews trigger revisions. At the limit, unresolved drafts are flagged for review.',
-        )}
+        {mode === 'live'
+          ? tr(
+              '提交时可设置预算和审计方式。默认按需审计，在同一次审阅中核对提案和合并稿。完整审计保留逐人讨论和分轮复核。两种方式都需全体终审通过。',
+              'Set budgets and review mode before sending. Adaptive review checks each proposal together with the merged draft. Full review keeps individual replies and separate checks. Both require unanimous final approval.',
+            )
+          : tr(
+              '每轮先交叉讨论，再由指定审计员核对证据。汇总稿还会接受终审。任一项未通过会进入修订，达到上限后保留草稿并标记待复核。',
+              'Each round includes a discussion and an independent review. The merged result gets a final check. Failed reviews trigger revisions. At the limit, unresolved drafts are flagged for review.',
+            )}
       </p>
     </div>
   )

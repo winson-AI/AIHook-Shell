@@ -38,6 +38,7 @@ import {
   type Snapshot,
   type Discussion,
   type Mode,
+  type AuditMode,
   type View,
   type Agent,
   type Log,
@@ -47,6 +48,7 @@ import { makeExample } from './example'
 import { Modal, Logo, getError, Wait, Tick, ErrorBox } from './ui'
 import { ActivityPanel, CopyButton, Rich, EventItem, ReviewIssues, type Tab } from './Activity'
 import { TeamPanel, ModePanel, RoundsPanel } from './Team'
+import { AuditOptions, BudgetInputs, callLimit, stopReason, usageSummary, useBudget } from './Budget'
 import { Accounts, Library, Remove } from './Connections'
 import NetworkView from './Network'
 import LocalScan from './LocalScan'
@@ -122,6 +124,8 @@ function App() {
   const [discussion, setDiscussion] = useState<Discussion>('shared')
   const [custom, customize] = useState<Agent[] | null>(null)
   const [linkParent, setParent] = useState(false)
+  const [incremental, setIncremental] = useState(true)
+  const [auditMode, setAuditMode] = useState<AuditMode>('adaptive')
   const [amendment, setAmendment] = useState<string>()
   const [mcp, setMcp] = useState(false)
   const [pending, setPending] = useState(false)
@@ -167,6 +171,8 @@ function App() {
   const recipients = data.endpoints.filter((e) =>
     draftTeam.some((a) => a.id === e.id || a.auditorId === e.id),
   )
+  const budget = useBudget(callLimit(auditMode, draftTeam.length, rounds))
+  const reviewBudget = useBudget(reviewers.length)
   const unsupported = attachments.filter(
     (a) =>
       a.dataUrl &&
@@ -259,6 +265,10 @@ function App() {
     setReplay(null)
     setTab('feed')
     setParent(false)
+    setIncremental(true)
+    setAuditMode('adaptive')
+    budget.reset()
+    reviewBudget.reset()
     warn('')
     close()
   }
@@ -332,6 +342,7 @@ function App() {
       setView('confirm')
       return
     }
+    if (mode === 'live' && budget.invalid) return
     setPending(true)
     await action(async () => {
       const res = await api<{ id: string }>('tasks', {
@@ -344,6 +355,11 @@ function App() {
         maxRounds: rounds,
         discussion,
         parentId: linkParent ? task?.id : undefined,
+        ...(mode === 'live' && {
+          auditMode,
+          ...budget.limits,
+          incremental: linkParent && task?.mode === 'live' ? incremental : undefined,
+        }),
       })
       choose(res.id)
       setDraft('')
@@ -354,13 +370,14 @@ function App() {
     setPending(false)
   }
   const recheck = async () => {
-    if (!canRecheck || pending || missing.length) return
+    if (!canRecheck || pending || missing.length || reviewBudget.invalid) return
     setPending(true)
     await action(async () => {
       const { id } = await api<{ id: string }>('tasks', {
         mode: 'live',
         parentId: task.id,
         recheck: true,
+        ...reviewBudget.limits,
         amendment,
         participants: reviewers.map(({ author, role, reviewer }) => ({
           id: author!.id,
@@ -737,6 +754,7 @@ function App() {
           )}
           {view === 'rounds' && (
             <RoundsPanel
+              mode={mode}
               rounds={rounds}
               change={(n) => {
                 setRounds(n)
@@ -873,6 +891,8 @@ function App() {
                         · {t.mode === 'demo' ? tr('演示', 'Demo') : tr('实时', 'Live')} ·{' '}
                         {statuses()[t.status]}
                       </p>
+                      {t.usage && <p>{usageSummary(t)}</p>}
+                      {t.usage?.stop && <small className="warn">{stopReason(t.usage.stop)}</small>}
                     </div>
                     {which === t.id && <Check />}
                   </button>
@@ -897,7 +917,7 @@ function App() {
               <div className="row">
                 <img src="/logo.svg" width="34" alt="" />
                 <h3>AIHook Shell</h3>
-                <small>{tr('v0.6.0 · 本地工作区', 'v0.6.0 · Local workspace')}</small>
+                <small>{tr('v0.7.0 · 本地工作区', 'v0.7.0 · Local workspace')}</small>
               </div>
               <LanguagePicker />
               <button
@@ -1024,9 +1044,10 @@ function App() {
                         </div>
                       ),
                   )}
+                  <BudgetInputs budget={reviewBudget} firstRound={reviewers.length} />
                   <button
                     className="primary"
-                    disabled={pending || amendment?.trim() === ''}
+                    disabled={pending || reviewBudget.invalid || amendment?.trim() === ''}
                     onClick={recheck}
                   >
                     {pending ? <Wait /> : <ShieldCheck />}{' '}
@@ -1045,18 +1066,21 @@ function App() {
                   '任务、所选技能、可用附件及协作内容将发往下列连接。审计上限',
                   'The following connections will receive the task, selected skills, supported files and discussion. Limit of',
                 )}{' '}
-                {rounds} {tr('轮，整个流程最多发起', 'review rounds and up to')}{' '}
-                {(draftTeam.length * 4 + 1) * rounds}{' '}
-                {tr('次智能体调用，可能产生费用。', 'agent calls. Charges may apply.')}
+                {rounds}{' '}
+                {tr(
+                  '轮，可能产生费用。',
+                  rounds === 1 ? 'review round. Charges may apply.' : 'review rounds. Charges may apply.',
+                )}
               </p>
-              {discussion === 'focused' && (
-                <p className="muted">
-                  {tr(
-                    '定向讨论要求逐字引用指定同伴的提案。引用无效将要求修订。审计员和汇总者也会看到相关内容。',
-                    'Focused discussion requires an exact quote from the assigned peer. Invalid replies require revision. Reviewers and the lead also receive the relevant material.',
-                  )}
-                </p>
-              )}
+              <AuditOptions
+                mode={auditMode}
+                change={setAuditMode}
+                members={draftTeam.length}
+                rounds={rounds}
+                lead={draftTeam[0]?.name}
+                discussion={discussion}
+              />
+              <BudgetInputs budget={budget} firstRound={callLimit(auditMode, draftTeam.length, 1)} />
               {recipients.map((e) => (
                 <div key={e.id} className="entry">
                   <Logo name={e.name} />
@@ -1071,11 +1095,27 @@ function App() {
               {task?.mode === 'live' && task.result && (
                 <>
                   <button className="choice" aria-pressed={linkParent} onClick={() => setParent(!linkParent)}>
-                    <Tick on={linkParent} />
                     {tr('附上当前任务和成果作为上下文', 'Include the current task and result as context')}
+                    <Tick on={linkParent} />
                   </button>
                   {linkParent && (
-                    <div>
+                    <div className="budget-options">
+                      <button
+                        className="choice"
+                        aria-pressed={incremental}
+                        onClick={() => setIncremental(!incremental)}
+                      >
+                        {tr('增量交接', 'Incremental handoff')}
+                        <Tick on={incremental} />
+                      </button>
+                      <p className="muted">
+                        {incremental
+                          ? tr(
+                              '仅带入上次目标、相关正文和未决意见，省去重复历史。',
+                              'Include only the previous goal, relevant draft text and open issues. Skip repeated history.',
+                            )
+                          : tr('带入原有上下文。', 'Include the original context.')}
+                      </p>
                       <p className="muted">
                         {tr(
                           '未决意见清单也将发给以上连接。所有终审员核对通过后，带入的意见才会结清。',
@@ -1110,7 +1150,7 @@ function App() {
                   'The task stops if a connection reports exhausted credits or tokens. Accounts never switch automatically. Requests already sent may still incur charges.',
                 )}
               </p>
-              <button className="primary" disabled={pending} onClick={() => send(true)}>
+              <button className="primary" disabled={pending || budget.invalid} onClick={() => send(true)}>
                 {pending ? <Wait /> : <ArrowUp />}
                 {tr('确认并开始协作', 'Confirm and start')}
               </button>

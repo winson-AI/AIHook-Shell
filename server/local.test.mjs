@@ -125,6 +125,30 @@ test('a billing error stops scan immediately and does not start model calls', as
   assert.equal(discovery.state(), null)
 })
 
+test('Ollama usage only reports valid native counters for finished replies', async () => {
+  const messages = []
+  let counters
+  const discovery = mock(async (path) =>
+    path === 'tags' ? { models: [found] } : { done: true, message: { content: 'ok' }, ...counters },
+  )
+  await discovery.scan()
+  const ask = () =>
+    discovery.invoke({ model: found.name }, { prompt: 'task', onUsage: (m) => messages.push(m) })
+  const valid = { prompt_eval_count: 102, eval_count: 23 }
+  for (counters of [
+    valid,
+    {},
+    { ...valid, eval_count: 1.5 },
+    { ...valid, prompt_eval_count: '10' },
+    { ...valid, eval_count: -1 },
+  ]) {
+    assert.equal(await ask(), 'ok')
+  }
+  counters = { ...valid, done_reason: 'length' }
+  await assert.rejects(ask(), /截断/)
+  assert.deepEqual(messages, [{ inputTokens: 102, outputTokens: 23, cachedTokens: 0 }])
+})
+
 test('scanned models use local chat only, support image input and request structured audits', async () => {
   let tag = found,
     chat

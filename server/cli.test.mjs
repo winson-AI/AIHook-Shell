@@ -45,6 +45,9 @@ async function fakeCommands(t) {
         process.stdout.write('x'.repeat(1024 * 1024 + 1))
       } else if (input.includes('echo-key')) {
         console.log(process.env.OPENAI_API_KEY)
+      } else if (input.includes('minute-limit')) {
+        console.log(JSON.stringify({error:{message:'Generate content requests per minute limit exceeded. private diagnostic'}}))
+        process.exitCode=1
       } else if (input.includes('bad-exit')) {
         console.error('private diagnostic')
         process.exit(1)
@@ -71,6 +74,47 @@ async function fakeCommands(t) {
         console.log("You’re out of tokens.")
       } else if (input.includes('token-discussion')) {
         console.log('在 UI 中展示“余额不足”和 insufficient_quota，并解释 out of tokens。')
+      } else if (input.includes('meter-fixture')) {
+        const missing = input.includes('missing')
+        const invalid = input.includes('invalid')
+        if (name === 'gemini') {
+          console.log(JSON.stringify({response:'final', stats:missing?undefined:{models:{
+            main:{tokens:{input:70,prompt:100,cached:30,candidates:10,thoughts:8,tool:4,total:122}},
+            router:{tokens:{input:9,cached:3,candidates:invalid?-1:5}},
+          }}}))
+        } else if (name === 'claude') {
+          console.log(JSON.stringify({result:'final',usage:missing?undefined:{
+            input_tokens:10,cache_creation_input_tokens:7,cache_read_input_tokens:invalid?'12':12,output_tokens:4,
+          }}))
+        } else {
+          if (args[1]!=='--json'||args.at(-1)!=='-')process.exit(1)
+          console.log(JSON.stringify({type:'thread.started',thread_id:'private thread'}))
+          console.log(JSON.stringify({type:'turn.started'}))
+          console.log(JSON.stringify({type:'item.completed',item:{type:'reasoning',text:'private '+process.env.OPENAI_API_KEY}}))
+          console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'earlier update'}}))
+          if(input.includes('malformed'))console.log('private diagnostic')
+          else if(input.includes('no-message'))console.log(JSON.stringify({type:'turn.failed',error:{message:'private diagnostic'}}))
+          else if(input.includes('cancelled'))console.log(JSON.stringify({type:'turn.aborted'}))
+          else if(input.includes('credit-warning')) {
+            process.stdout.write('{"type":"turn.failed","error":{"code":"insuff')
+            setTimeout(()=>process.stdout.write('icient_quota"}}'),10)
+            setTimeout(()=>{},8000)
+          } else if(input.includes('credit-answer')) {
+            process.stdout.write(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'账户余额不足，请充值'}}))
+            setTimeout(()=>{},8000)
+          } else if(input.includes('credit-error')) {
+            console.log(JSON.stringify({type:'error',message:'API error: 402 private diagnostic'}))
+            setTimeout(()=>{},8000)
+          } else if(!input.includes('incomplete')) {
+            process.stdout.write('{"type":"item.completed","item":{"type":"agent_message","text":"fi')
+            setTimeout(()=>{
+              process.stdout.write('nal"}}\r\n')
+              process.stdout.write(JSON.stringify({type:'turn.completed',usage:missing?undefined:{
+                input_tokens:100,cached_input_tokens:invalid?120:80,output_tokens:25,
+              }}))
+            },10)
+          }
+        }
       } else if (input.includes('cross-cli-fixture')) {
         const turn = JSON.parse(input.split('\n\n').at(-1))
         const {stage, member, peer, candidate} = turn
@@ -83,7 +127,10 @@ async function fakeCommands(t) {
           stage === 'audit' ? JSON.stringify({
             verdict:'pass', evidence: candidate.slice(0, 12), feedback:'The scope includes a verification step.',
           }) : turn.proposals.map(p => p.text).join(', ')
-        console.log(name === 'codex' ? text : JSON.stringify({[name === 'claude' ? 'result' : 'response']:text}))
+        if (name === 'codex' && args.includes('--json')) {
+          console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text}}))
+          console.log(JSON.stringify({type:'turn.completed',usage:{input_tokens:10,output_tokens:5}}))
+        } else console.log(name === 'codex' ? text : JSON.stringify({[name === 'claude' ? 'result' : 'response']:text}))
       } else if (input.includes('spawn-worker')) {
         const worker = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(()=>{}, 8000)'], { stdio: 'inherit' })
         fs.writeFileSync(process.env.HOME + '/started', process.cwd())
@@ -108,6 +155,59 @@ cliTest('version check only reports runnable commands', async (t) => {
   await fakeCommands(t)
   assert.deepEqual(await probeCli(), { codex: true, claude: false, gemini: true })
 })
+
+cliTest(
+  'opt-in CLI counters include cache reads once and expose only the answer and normalized totals',
+  async (t) => {
+    await fakeCommands(t)
+    for (const [model, expected] of [
+      ['codex', { inputTokens: 100, outputTokens: 25, cachedTokens: 80 }],
+      ['claude', { inputTokens: 29, outputTokens: 4, cachedTokens: 12 }],
+      ['gemini', { inputTokens: 116, outputTokens: 23, cachedTokens: 33 }],
+    ]) {
+      const readings = []
+      for (const suffix of ['', 'missing', 'invalid']) {
+        const result = await invokeCli(endpoint(model), {
+          prompt: 'meter-fixture ' + suffix,
+          onUsage: (usage) => readings.push(usage),
+        })
+        assert.equal(result, 'final')
+      }
+      assert.deepEqual(readings, [expected])
+    }
+    const plain = JSON.parse(await invokeCli(endpoint('codex'), { prompt: 'normal' }))
+    assert(!plain.args.includes('--json'))
+  },
+)
+
+cliTest(
+  'metered Codex stops immediately on quota signals and rejects failed or incomplete answers',
+  { timeout: 4000 },
+  async (t) => {
+    await fakeCommands(t)
+    for (const suffix of [
+      'malformed',
+      'incomplete',
+      'cancelled',
+      'no-message',
+      'credit-warning',
+      'credit-answer',
+      'credit-error',
+    ]) {
+      await assert.rejects(
+        invokeCli(endpoint('codex'), {
+          prompt: 'meter-fixture ' + suffix,
+          onUsage: () => assert.fail('invalid run'),
+        }),
+        {
+          message: suffix.startsWith('credit-')
+            ? '账号余额或可用 token 已耗尽，任务已停止'
+            : 'codex 未成功完成请求',
+        },
+      )
+    }
+  },
+)
 
 cliTest('three CLI output formats take turns on the same focused task via stdin', async (t) => {
   await fakeCommands(t)
@@ -222,3 +322,25 @@ cliTest(
     })
   },
 )
+
+cliTest(
+  'Gemini temporary request rate limits are distinct from balance errors and never leak diagnostics',
+  async (t) => {
+    await fakeCommands(t)
+    await assert.rejects(invokeCli(endpoint('gemini'), { prompt: 'minute-limit' }), {
+      message: 'gemini 请求过于频繁，请稍后再试',
+    })
+  },
+)
+
+cliTest('only the host can select a specific Gemini model and it cannot inject new flags', async (t) => {
+  await fakeCommands(t)
+  process.env.AIHOOK_GEMINI_MODEL = 'gemini-3.1-flash-lite'
+  const info = JSON.parse(
+    await invokeCli({ ...endpoint('gemini'), args: ['--danger'] }, { prompt: 'Text --model other' }),
+  )
+  assert.deepEqual(info.args.slice(0, 2), ['--model', 'gemini-3.1-flash-lite'])
+  assert(!info.args.includes('--danger'))
+  process.env.AIHOOK_GEMINI_MODEL = 'gemini-any --extra'
+  await assert.rejects(invokeCli(endpoint('gemini'), { prompt: 'text' }), /模型名称无效/)
+})

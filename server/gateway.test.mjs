@@ -74,6 +74,82 @@ test('keys stay in provider headers, images use native message formats, thoughts
   assert.equal(gemini.body.contents[0].parts[1].inlineData.mimeType, 'video/mp4')
 })
 
+test('native usage counts cache hits once, includes thinking and excludes private metadata', async (t) => {
+  const { endpoint } = await mockServer(t, ({ url }) => {
+    if (url.endsWith('/messages'))
+      return {
+        content: [{ type: 'text', text: 'ok' }],
+        usage: {
+          input_tokens: 10,
+          cache_creation_input_tokens: 8,
+          cache_read_input_tokens: 30,
+          output_tokens: 5,
+        },
+      }
+    if (url.endsWith(':generateContent'))
+      return {
+        candidates: [{ content: { parts: [{ text: 'ok' }] } }],
+        usageMetadata: {
+          promptTokenCount: 50,
+          cachedContentTokenCount: 20,
+          toolUsePromptTokenCount: 4,
+          candidatesTokenCount: 3,
+          thoughtsTokenCount: 11,
+          totalTokenCount: 68,
+        },
+      }
+    return {
+      choices: [{ message: { content: 'ok' } }],
+      usage: {
+        prompt_tokens: 100,
+        prompt_tokens_details: { cached_tokens: 70 },
+        completion_tokens: 25,
+        completion_tokens_details: { reasoning_tokens: 12 },
+        private: apiKey,
+      },
+    }
+  })
+  const readings = []
+  for (const kind of ['openai', 'anthropic', 'gemini']) {
+    assert.equal(await invokeAgent(endpoint(kind), { ...input, onUsage: (u) => readings.push(u) }), 'ok')
+  }
+  assert.deepEqual(readings, [
+    { inputTokens: 100, outputTokens: 25, cachedTokens: 70 },
+    { inputTokens: 48, outputTokens: 5, cachedTokens: 30 },
+    { inputTokens: 54, outputTokens: 14, cachedTokens: 20 },
+  ])
+})
+
+test('missing, malformed, untrusted A2A and rejected responses never report native usage', async (t) => {
+  const valid = { prompt_tokens: 10, completion_tokens: 2 }
+  let response
+  const { endpoint } = await mockServer(t, ({ body }) =>
+    body.method ? rpc(body.id, { kind: 'message', parts: [{ text: 'ok' }], usage: valid }) : response,
+  )
+  const measured = { ...input, onUsage: () => assert.fail('invalid reading') }
+  for (const usage of [
+    undefined,
+    { ...valid, prompt_tokens_details: { cached_tokens: 11 } },
+    { ...valid, completion_tokens: -1 },
+  ]) {
+    response = { choices: [{ message: { content: 'ok' } }], usage }
+    assert.equal(await invokeAgent(endpoint('openai'), measured), 'ok')
+  }
+  response = {
+    content: [{ text: 'ok' }],
+    usage: { input_tokens: 1, output_tokens: 2, cache_read_input_tokens: '3' },
+  }
+  assert.equal(await invokeAgent(endpoint('anthropic'), measured), 'ok')
+  response = {
+    candidates: [{ content: { parts: [{ text: 'ok' }] } }],
+    usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 2, thoughtsTokenCount: 1.5 },
+  }
+  assert.equal(await invokeAgent(endpoint('gemini'), measured), 'ok')
+  assert.equal(await invokeAgent(endpoint('a2a', '0.3'), measured), 'ok')
+  response = { choices: [{ message: { content: apiKey } }], usage: valid }
+  await assert.rejects(invokeAgent(endpoint('openai'), measured), /凭据/)
+})
+
 test('A2A 0.3 direct message and 1.0 task polling use different JSON-RPC formats', async (t) => {
   const { endpoint, calls } = await mockServer(t, ({ body }) => {
     const { id, method } = body

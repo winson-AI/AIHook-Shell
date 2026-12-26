@@ -1,5 +1,6 @@
 import { diagnostic } from './diagnostics'
 import { tr } from './i18n'
+import { TaskUsage, usageReport } from './Budget'
 import { useState, useRef, useEffect } from 'react'
 import {
   Activity,
@@ -57,6 +58,7 @@ function stageLabel(event: Log) {
 }
 
 function replyLabel(event: Log) {
+  if (event.reused) return tr('提案一致，直接采用', 'Identical proposals reused')
   if (event.replyError) return tr('回复未通过校验', 'Invalid reply')
   if (event.reply?.adopted) return tr('原文采纳', 'Adopted in full')
   if (event.stage === 'revise' && event.replyTo) return tr('回应审计', 'Addressing review')
@@ -159,6 +161,7 @@ function auditReport(task: Task) {
       statuses()[task.status],
     task.prompt,
     ...(task.parentTitle ? [tr('接续自', 'Continued from') + ' · ' + task.parentTitle] : []),
+    ...usageReport(task),
     ...issueRows(carriedIssues(task), true),
     ...issueRows(task.pending),
     ...rows,
@@ -403,6 +406,7 @@ export function ActivityPanel({
           <PanelRightClose />
         </button>
       </div>
+      {task?.usage && <TaskUsage key={task.id} task={task} />}
       <div
         className="feed"
         ref={pane}
@@ -535,7 +539,10 @@ export function ActivityPanel({
                             )}
                       </p>
                     </div>
-                    {(filtered.length > 0 || !!task.handoff?.length || !!task.pending?.length) && (
+                    {(filtered.length > 0 ||
+                      !!task.handoff?.length ||
+                      !!task.pending?.length ||
+                      !!task.usage) && (
                       <button
                         className="icon"
                         title={tr('导出审计记录', 'Export audit log')}
