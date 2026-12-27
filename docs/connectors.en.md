@@ -151,6 +151,36 @@ Choose **Receipt lifetime** on the confirmation screen when shared caching is on
 - When `task.canReviewDraft` is true, POST `{"id":"approved-task-id","text":"complete proposed draft","force":false}` to `/api/review-plan`. Its `mode` is `reuse`, `delta`, `full` or `blocked`. The `calls` field gives the expected call count. Refresh the preview after edits.
 - Send the same ID and text with `expectedMode` and optional `force`, `callBudget` and `tokenBudget` to `/api/review-draft`. The server recomputes the plan and refuses scope changes. Inspect the new task's `reviewAction`, `receipt`, `requests` and `usage`. For a composite receipt, `votes` belong to the original review and `change.vote` covers only the edit.
 
+### v0.14.0 Revision lessons and first-pass review
+
+Enable **Local preflight**, select the same parent and handoff mode if applicable, then click **Find matching tasks**. Inspect the rejection and correction. Only **Use for draft** selects the material. Preview uses no inference. Tasks without a match can proceed normally.
+
+- **Eligibility** — The workbench looks through the latest 64 completed live records with the same title and returns up to three matches. The prompt, language, parent, issues, roles, reviewer names, discussion mode and validation settings must match. It requires local drafting, a substantive rejection, two independent approvals of the same revision and acknowledgment of the original defect. Replays, review-only runs, unapproved tasks and tasks with attachments are excluded.
+- **Scope** — Up to two findings of 150 characters each and one corrected passage of up to 270 characters and 60% of the approved answer are eligible. A recognizable review precondition may supply one related step. Only the local model receives these notes as extra input. Reviewers still see the new draft, which may retain corrected wording, and the complete relevant issue list. The old votes, full transcript and complete set of examples stay out of the draft request.
+- **Checks** — Tasks with explicit case counts can combine operations, recipients and scenarios in one paragraph and generate numbered examples separately. When a prior correction required verification, a local check can flag cases that remove, clear or mark items complete without mentioning the required evidence. Both reviewers still judge meaning and expected outcomes. The usage panel and export identify the source and first-pass result.
+- **Receipts** — A lesson supplies reference material only. Selecting it changes the cache key. Future identical runs can reuse the newly issued receipt. Removing the source revokes dependent receipts. Turn off receipt reuse for a new judgment or shared caching for a fresh draft. Upgrades may invalidate earlier receipts when review logic changes, while history remains available.
+
+#### API and verification
+
+1. POST the proposed `/api/tasks` payload to `/api/lessons`, including `mode: "live"`, `auditMode: "adaptive"`, `compactCli: true` and `preflight: true`. Preview creates no task and starts no inference.
+2. Select one item in `matches`. Add its `id` and `fingerprint` to the original request as `lessonId` and `lessonFingerprint`, then submit to `/api/tasks`. Do not send a `lesson` body. The server checks again and rejects stale or deleted material.
+3. Inspect `task.lesson` and `task.events`. First-pass approval requires two different reviewers to cite the same local draft, approve it and acknowledge all required checks. Cache hits create no new first-pass approvals.
+
+#### Measurement
+
+Both runs started with an empty receipt store, using the same Chinese design request, H1/H2 parent issues, team and budgets. The baseline is a live archive. The new run selected the archive's resolved feedback and correction for drafting without seeding a draft cache. Both used local `gemma4:latest`, Codex `gpt-6.3-astra` and Gemini CLI. Gemini was asked for `gemini-3.1-flash-lite` and logged `gemini-3.5-flash-lite` locally.
+
+| Source | v0.13.0 calls | v0.13.0 total | v0.14.0 calls | v0.14.0 input | v0.14.0 output | v0.14.0 total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Local preflight | 1 | 1,292 | 1 | 861 | 511 | 1,372 |
+| Codex | 2 | 9,411 | 1 | 4,259 | 87 | 4,346 |
+| Gemini CLI | 1 | 2,811 | 1 | 1,163 | 1,596 | 2,759 |
+| **Total** | **4** | **13,514** | **3** | **6,283** | **2,194** | **8,477** |
+
+Both reviewers approved the first draft in the final run. Process tracing confirmed one local inference and two CLI launches. Total usage dropped by 5,037 tokens (37.27%). Reported provider cache reads fell from 4,608 to 2,304. Excluding those reads, input plus output fell from 8,906 to 6,173 (30.69%). Output includes reported thinking tokens. A single comparison cannot establish long-term costs or first-pass rates for unrelated tasks.
+
+New validation used 27,425 tokens. Four local trials used 5,593. The first end-to-end development run used 13,355 after an example omitted explicit verification evidence. The final run used 8,477. One of these two end-to-end runs passed at the first review. The archived baseline is excluded from this spending total.
+
 ### v0.13.0 cold start, restart reuse and local edits
 
 The same Chinese handoff task used the same parent, two open issues, team assignments, two rounds and budgets. The comparison used local `gemma4:latest`, Codex `gpt-6.3-astra` and Gemini CLI. Gemini received `gemini-3.1-flash-lite` and logged `gemini-3.5-flash-lite` locally. Cold start means an empty workbench receipt store. Provider caches are independent.

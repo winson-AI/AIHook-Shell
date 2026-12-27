@@ -380,9 +380,18 @@ function breakdown({
   cacheHit,
   reviewAction,
   restoredReceipt,
+  lesson,
   sharedCache,
 }: Task) {
   if (!usage) return []
+  const firstDraft = events?.find((e) => e.localDraft && e.round === 1 && !e.cacheHit)
+  const initial = firstDraft
+    ? events.filter((e) => e.kind === 'review' && e.final && e.replyTo === firstDraft.messageId)
+    : []
+  const firstPass =
+    initial.length === 2 &&
+    new Set(initial.map((e) => e.agentId)).size === 2 &&
+    initial.every((e) => e.verdict === 'pass' && !e.replyError)
   const style = recheckOf ? tr('仅复核', 'Review only') : auditMode && modeLabel(auditMode)
   const handoff =
     incremental === undefined
@@ -425,6 +434,12 @@ function breakdown({
     ...(events ?? []).flatMap(
       (e) => e.ruleErrors?.map((line) => tr('纠错原因 · ', 'Correction · ') + line) ?? [],
     ),
+    lesson && tr('历史修订经验 · ', 'Revision lesson · ') + lesson.id,
+    firstPass
+      ? tr('本地初稿首轮双审通过', 'Local draft passed both first reviews')
+      : initial.some((e) => e.verdict === 'revise')
+        ? tr('本地初稿首轮被退回', 'Local draft returned on the first review')
+        : '',
     reuseSummary(requests),
     usage.estimatedCalls
       ? tr(
@@ -465,6 +480,16 @@ export function TaskUsage({ task }: { task: Task }) {
       {breakdown(task).map((line) => (
         <p key={line}>{line}</p>
       ))}
+      {task.lesson && (
+        <details className="request-usage">
+          <summary>{tr('本次采用的修订经验', 'Revision material used')}</summary>
+          {task.lesson.findings.map((line, i) => (
+            <p key={i}>{line}</p>
+          ))}
+          <p>{task.lesson.correction}</p>
+          {task.lesson.constraint?.step && <p>{task.lesson.constraint.step}</p>}
+        </details>
+      )}
       {!!task.requests?.length && (
         <details className="request-usage">
           <summary>

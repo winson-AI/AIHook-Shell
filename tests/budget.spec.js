@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test'
 
 const button = (container, name) => container.getByRole('button', { name, exact: true })
 
-async function workspace(page, fields = {}, lightModels, preflightModel) {
+async function workspace(page, fields = {}, lightModels, preflightModel, lessons = []) {
   const posts = []
   const endpoints = ['Codex', 'Gemini'].map((name) => ({ id: name, name, kind: 'cli', model: name, url: '' }))
   const task = {
@@ -30,6 +30,7 @@ async function workspace(page, fields = {}, lightModels, preflightModel) {
   }
   await page.route('**/api/**', (route) => {
     const path = new URL(route.request().url()).pathname
+    if (path === '/api/lessons') return route.fulfill({ json: { matches: lessons } })
     if (path === '/api/tasks') {
       posts.push(route.request().postDataJSON())
       task.id = 'task-' + posts.length
@@ -684,4 +685,54 @@ test('English narrow view previews cases, required fields and maximum length', a
   expect(
     await dialog.locator('.dialog-content').evaluate((e) => e.scrollWidth - e.clientWidth),
   ).toBeLessThanOrEqual(1)
+})
+
+const historical = {
+  id: 'history-verified',
+  fingerprint: 'digest-of-lesson',
+  time: 20,
+  findings: ['Correct a missing approval.'],
+  correction: 'Use the reviewed source as evidence.',
+  constraint: { step: 'Check the saved decision.' },
+}
+test('revision lessons require explicit preview and selection, then submit only server references', async ({
+  page,
+}) => {
+  const posts = await workspace(page, {}, {}, 'small', [historical])
+  const dialog = await confirm(page)
+  await button(dialog, '本地预审').click()
+  await button(dialog, '查找同题记录').click()
+  await expect(dialog).toContainText(historical.findings[0])
+  await dialog.getByText('查看修正片段').click()
+  await expect(dialog.getByText(historical.correction)).toBeVisible()
+  await button(dialog, '用于拟稿').click()
+  await expect(button(dialog, '已选择')).toHaveAttribute('aria-pressed', 'true')
+  expect(posts).toEqual([])
+  await button(dialog, '确认并开始协作').click()
+  await expect(dialog).toHaveCount(0)
+  expect(posts[0]).toMatchObject({ lessonId: historical.id, lessonFingerprint: historical.fingerprint })
+  expect(posts[0]).not.toHaveProperty('lesson')
+  expect(JSON.stringify(posts[0])).not.toContain(historical.correction)
+})
+test('switching the source invalidates a selected lesson before sending, including on narrow English screens', async ({
+  page,
+}) => {
+  const posts = await workspace(page, {}, {}, 'small', [historical])
+  await page.locator('.language-quick select').selectOption('en')
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.getByLabel('Task prompt').fill('Verify status')
+  await button(page, 'Send task').click()
+  const dialog = page.getByRole('dialog')
+  await button(dialog, 'Local preflight').click()
+  await button(dialog, 'Find matching tasks').click()
+  await button(dialog, 'Use for draft').click()
+  await expect(button(dialog, 'Selected')).toHaveAttribute('aria-pressed', 'true')
+  expect(
+    await dialog.locator('.dialog-content').evaluate((e) => e.scrollWidth - e.clientWidth),
+  ).toBeLessThanOrEqual(1)
+  await button(dialog, 'Include the current task and result as context').click()
+  await expect(button(dialog, 'Selected')).toHaveCount(0)
+  await button(dialog, 'Confirm and start').click()
+  await expect(dialog).toHaveCount(0)
+  expect(posts[0]).not.toHaveProperty('lessonId')
 })

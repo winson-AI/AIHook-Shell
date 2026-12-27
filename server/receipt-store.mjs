@@ -26,6 +26,7 @@ import { restorePool } from './recovery.mjs'
 const policy = digest(
   [
     'receipt-store',
+    'lessons',
     'receipts',
     'engine',
     'preflight',
@@ -112,7 +113,12 @@ export function receiptStore({ directory, endpoints, taskPath, now = Date.now })
     return digest(readFileSync(path))
   }
   function sourceHashes(entry) {
-    const ids = [entry.proof.sourceId, entry.root.sourceId, entry.recipe.sourceTaskId].filter(Boolean)
+    const ids = [
+      entry.proof.sourceId,
+      entry.root.sourceId,
+      entry.recipe.sourceTaskId,
+      entry.recipe.lesson?.id,
+    ].filter(Boolean)
     return [...new Set(ids)].map((id) => [id, historyHash(id)])
   }
   function acceptable(entry) {

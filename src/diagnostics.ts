@@ -3,6 +3,7 @@ import { language } from './i18n'
 // Keep wire messages compatible with older peers. Only apply this map to
 // diagnostics, never to prompts, model output, device names or feedback.
 const english: Record<string, string> = {
+  '修订经验已变化，请重新选择': 'Revision history changed. Select a matching record again.',
   不支持此命令: 'Unsupported command',
   '启动链接已失效，目标程序不存在。': 'Broken launcher. Its target is missing.',
   '未在命令搜索路径中找到 ': 'Command not found on PATH: ',

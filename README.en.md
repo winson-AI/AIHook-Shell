@@ -1,6 +1,6 @@
 # AIHook Shell · A general-purpose workbench for AI agents
 
-[简体中文](README.md) · **[Download v0.13.0 on GitHub Releases](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.13.0)** · [Installation](#download-and-install) · [Choose a language](#choose-a-language)
+[简体中文](README.md) · **[Download v0.14.0 on GitHub Releases](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.14.0)** · [Installation](#download-and-install) · [Choose a language](#choose-a-language)
 
 Give **two to six agents** the same task. Combine local models with agents from different providers and accounts. Each agent gets its own reviewer. Compare proposals, follow revisions and export the final plan with its review history.
 
@@ -18,18 +18,18 @@ The 1080p download includes a selectable English subtitle track.
 
 Run the workbench on your computer to manage the team. Use AIHook Nearby on your phone to join voice calls or chat with a local model shared by the host. Both desktop and mobile support English and Simplified Chinese.
 
-**Upgrading to v0.13.0?** This release updates the desktop workbench. All five mobile downloads keep their original v0.5.0 filenames and contents. If you already have that mobile release, you can keep using it.
+**Upgrading to v0.14.0?** This release updates the desktop workbench. All five mobile downloads keep their original v0.5.0 filenames and contents. If you already have that mobile release, you can keep using it.
 
-| Platform | Download v0.13.0 | Get started |
+| Platform | Download v0.14.0 | Get started |
 | --- | --- | --- |
-| macOS | [Apple silicon](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.13.0/AIHook-Shell-0.13.0-macOS-arm64.zip) · [Intel](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.13.0/AIHook-Shell-0.13.0-macOS-x64.zip) | Extract the ZIP and double-click `AIHook.command`. |
-| Windows | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.13.0/AIHook-Shell-0.13.0-Windows-x64.zip) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.13.0/AIHook-Shell-0.13.0-Windows-arm64.zip) | Select **Extract All**, then double-click `AIHook.cmd` in the extracted folder. |
-| Linux with glibc | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.13.0/AIHook-Shell-0.13.0-Linux-x64.tar.gz) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.13.0/AIHook-Shell-0.13.0-Linux-arm64.tar.gz) | Extract the archive and run `./AIHook.sh` from the extracted folder. |
-| Android 8.0+ | [Signed universal APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.13.0/AIHook-Nearby-0.5.0-Android.apk) | Open the APK on your phone to install AIHook Nearby. If an older debug build conflicts, save any data you need before uninstalling it. [Install and upgrade](mobile/android/README.en.md) |
-| HarmonyOS 6.0.1+ | [DevEco project ZIP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.13.0/AIHook-Nearby-0.5.0-HarmonyOS-Project.zip) · [Unsigned HAP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.13.0/AIHook-Nearby-0.5.0-HarmonyOS-unsigned.hap) | **Requires signing before installation.** Open the project in DevEco Studio, configure signing for your device and run it. The HAP is for developers with a signing setup. [Signing guide](mobile/harmony/README.en.md) |
-| iOS / iPadOS 17+ | [Xcode project](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.13.0/AIHook-Nearby-0.5.0-iOS-Project.zip) · [Simulator app](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.13.0/AIHook-Nearby-0.5.0-iOS-Simulator.zip) | Sign with Xcode for a physical device. The simulator app runs only in iOS Simulator on a Mac. [iOS guide](mobile/ios/README.en.md) |
+| macOS | [Apple silicon](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.14.0/AIHook-Shell-0.14.0-macOS-arm64.zip) · [Intel](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.14.0/AIHook-Shell-0.14.0-macOS-x64.zip) | Extract the ZIP and double-click `AIHook.command`. |
+| Windows | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.14.0/AIHook-Shell-0.14.0-Windows-x64.zip) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.14.0/AIHook-Shell-0.14.0-Windows-arm64.zip) | Select **Extract All**, then double-click `AIHook.cmd` in the extracted folder. |
+| Linux with glibc | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.14.0/AIHook-Shell-0.14.0-Linux-x64.tar.gz) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.14.0/AIHook-Shell-0.14.0-Linux-arm64.tar.gz) | Extract the archive and run `./AIHook.sh` from the extracted folder. |
+| Android 8.0+ | [Signed universal APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.14.0/AIHook-Nearby-0.5.0-Android.apk) | Open the APK on your phone to install AIHook Nearby. If an older debug build conflicts, save any data you need before uninstalling it. [Install and upgrade](mobile/android/README.en.md) |
+| HarmonyOS 6.0.1+ | [DevEco project ZIP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.14.0/AIHook-Nearby-0.5.0-HarmonyOS-Project.zip) · [Unsigned HAP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.14.0/AIHook-Nearby-0.5.0-HarmonyOS-unsigned.hap) | **Requires signing before installation.** Open the project in DevEco Studio, configure signing for your device and run it. The HAP is for developers with a signing setup. [Signing guide](mobile/harmony/README.en.md) |
+| iOS / iPadOS 17+ | [Xcode project](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.14.0/AIHook-Nearby-0.5.0-iOS-Project.zip) · [Simulator app](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.14.0/AIHook-Nearby-0.5.0-iOS-Simulator.zip) | Sign with Xcode for a physical device. The simulator app runs only in iOS Simulator on a Mac. [iOS guide](mobile/ios/README.en.md) |
 
-[SHA-256 checksums](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.13.0/SHA256SUMS.txt) · [All releases and notes](https://github.com/winson-AI/AIHook-Shell/releases)
+[SHA-256 checksums](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.14.0/SHA256SUMS.txt) · [All releases and notes](https://github.com/winson-AI/AIHook-Shell/releases)
 
 The launchers have no Apple notarization or Windows code signature. Compare the download with the published checksum using `shasum -a 256 FILE` on macOS, `Get-FileHash FILE` in PowerShell or `sha256sum FILE` on Linux. If your system blocks the launcher, see [Apple’s guidance](https://support.apple.com/en-us/102445) or [build from source](#build-from-source-and-test).
 
@@ -83,26 +83,29 @@ Open **智能体 → 扫描本机智能体** (Agents → Scan local agents), the
 
 ## Run a task and review the result
 
-### v0.13.0 Persistent audit receipts and lower cold-start usage
+### v0.14.0 Improve first drafts with revision lessons
 
-On macOS or Linux, pair signed-in Codex and Gemini CLI connections. Check local weights with `ollama list` and set `AIHOOK_PREFLIGHT_MODEL` before launch. For example, run `AIHOOK_PREFLIGHT_MODEL=gemma4:latest npm start` from source if Gemma 4 is installed.
+On macOS or Linux, pair signed-in Codex and Gemini CLI connections. Check installed weights with `ollama list`. For example, run `AIHOOK_PREFLIGHT_MODEL=gemma4:latest npm start` from source if Gemma 4 is installed.
 
-1. Submit a text task without attachments or skills. Choose **Adaptive review**, **Compact CLI context** and **Local preflight**. Check the criteria and enable shared caching and receipt reuse.
-2. Receipts default to **7 days** on this computer. Choose 1 or 30 days, or a 15-minute session-only cache. Restart with the same data directory and model settings. The workbench rechecks sources, rules, connections and models and can restore matching CLI aliases without storing login credentials. Hits never extend expiry.
-3. Inspect evidence in Audit or Results. **Edit or review again** previews how many calls are needed. A small wording change can receive a single-line review. Choose full review for changes of fact or business logic. Disable reuse or clear receipts in Settings for a fresh assessment.
+1. Submit a text task without files or skills. Enable **Adaptive review**, **Compact CLI context** and **Local preflight**. If the earlier task referenced a parent, select the same parent and handoff mode.
+2. Select **Find matching tasks**. Eligible records have a real rejection, an approved revision with two independent votes and an explicit resolution of the issue. Inspect the feedback and correction before selecting **Use for draft**.
+3. The local model uses the correction to draft fresh text and cases. AIHook checks selected examples for missing verification requirements. Earlier votes never count as new approvals. Disable shared caching to always redraft.
 
-**Same-task measurement.** Calls are CLI calls plus local inference. Totals include cache reads and reported reasoning tokens.
+**Cold-start comparison.** We used the same task, parent issues, roles and models. The new receipt store was empty. The previous revision was explicitly selected as guidance. Both reviewers independently cited the same initial draft and acknowledged H1 and H2.
 
-| Scenario | v0.12.0 calls | v0.13.0 calls | v0.12.0 tokens | v0.13.0 tokens |
-| --- | ---: | ---: | ---: | ---: |
-| Cold start | 3 + 1 | 3 + 1 | 15,025 | 13,514 |
-| Same request after restart | 3 + 1 | 0 + 0 | 14,885 | **0** |
-| Local edit | 1 + 0 | 1 + 0 | 1,538 | 1,524 |
-| **One of each** | **7 + 2** | **4 + 1** | **31,448** | **15,038** |
+| Metric | v0.13.0 | v0.14.0 |
+| --- | ---: | ---: |
+| CLI calls | 3 | **2** |
+| Local drafting calls | 1 | 1 |
+| First review | One rejection | **Both approved** |
+| Total tokens | 13,514 | **8,477** |
+| Excluding provider cache reads | 8,906 | 6,173 |
 
-Cold usage fell **10.06%** and still required a revision. The combined drop was **52.18%**, mainly from avoiding a rerun after restart. The same edit also needed zero calls after a second restart. The older cold and edit results are archived measurements. We ran the older restart scenario this time. The edits made the same clarification in different drafts. Workbench and provider caching are separate. These numbers do not establish billing savings.
+Total usage fell **37.27%** in one run with relevant history and an empty receipt store. New tasks without history retain the original workflow. This result does not establish an overall first-pass rate.
 
-[Retention, invalidation and detailed measurements](docs/connectors.en.md)
+**Persistent receipts.** Choose 1, 7 or 30 days or a session-only 15 minutes. The default is 7 days. An exact receipt hit can skip inference. Preview the review scope before editing. Clearing receipts does not erase history.
+
+[Lesson eligibility, API and measured usage](docs/connectors.en.md)
 
 ### Team and review settings
 
@@ -172,7 +175,7 @@ Open [the local workbench](http://127.0.0.1:4387/). On macOS or Linux, use `PORT
 
 - `npm test` runs server tests with temporary storage, loopback services and CLI fixtures.
 - `npm run build && npm run test:ui` runs Playwright in an installed Chrome browser on port 4388.
-- On macOS or Linux, `npm run build && python3 scripts/package-desktop.py` downloads six official Node.js runtimes, verifies the pinned hashes and writes portable archives to `.aihook/release-v0.13.0/assets/`.
+- On macOS or Linux, `npm run build && python3 scripts/package-desktop.py` downloads six official Node.js runtimes, verifies the pinned hashes and writes portable archives to `.aihook/release-v0.14.0/assets/`.
 - To make a local development archive with sources, build the Android debug APK first and run `npm run build && python3 scripts/package.py`. The HarmonyOS project uses an unsigned template. The archive excludes local HAPs, developer certificates and test recordings.
 
 Icons include [Lobe Icons](https://github.com/lobehub/lobe-icons) and [Lucide](https://lucide.dev/). See [third-party notices](THIRD_PARTY_NOTICES.txt).

@@ -1,3 +1,4 @@
+import { revisionLesson } from './lessons.mjs'
 import { receiptStore } from './receipt-store.mjs'
 import {
   certify,
@@ -309,7 +310,18 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
   function routesFor(pool) {
     return new Map(pool.filter((e) => e.kind === 'cli').map((e) => [e.id, modelsFor(e.model)]))
   }
-  function launch(data) {
+  function lessonFor(id, task) {
+    try {
+      if (!history.some((item) => item.id === id && item.status === 'completed' && item.mode === 'live'))
+        return
+      const record = read(taskPath(id))
+      if (record.id === id) return revisionLesson(record, task)
+    } catch {
+      /* A stale history entry cannot authorize adding material. */
+    }
+  }
+  function launch(data, preview = false) {
+    check(!Object.hasOwn(data, 'lesson'), '修订经验已变化，请重新选择')
     check(!running, '请先等待当前任务完成或停止')
     const { mode, participants: input, skillIds = [], compactCli = false, tiered = false } = data
     check(typeof compactCli === 'boolean' && typeof tiered === 'boolean')
@@ -472,6 +484,23 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         tiered: false,
         cacheHit: false,
       })
+    }
+    if (preview || data.lessonId !== undefined || data.lessonFingerprint !== undefined) {
+      check(preflight && !recheck, configError)
+      if (preview) {
+        const matches = []
+        for (const h of history
+          .filter((item) => item.title === title && item.status === 'completed' && item.mode === 'live')
+          .slice(0, 64)) {
+          const candidate = lessonFor(h.id, task)
+          if (candidate) matches.push(candidate)
+          if (matches.length === 3) break
+        }
+        return { matches }
+      }
+      const selected = lessonFor(data.lessonId, task)
+      check(selected && selected.fingerprint === data.lessonFingerprint, '修订经验已变化，请重新选择')
+      task.lesson = selected
     }
     save(taskPath(id), task)
     latest = task
@@ -878,6 +907,8 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       case '/api/local/ping':
         check(!running, '请在任务结束后测试模型。')
         return discovery.ping(data.id, signal)
+      case '/api/lessons':
+        return launch(data, true)
       case '/api/tasks':
         check(!discovery.busy(), '等待本机扫描或报到结束后再启动任务。')
         return launch(data)
@@ -902,7 +933,9 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         await discard(data.id)
         const item = lookup(history, data.id)
         unlinkSync(taskPath(item.id))
-        cache.revoke((e) => [e.proof.sourceId, e.root.sourceId, e.recipe.sourceTaskId].includes(item.id))
+        cache.revoke((e) =>
+          [e.proof.sourceId, e.root.sourceId, e.recipe.sourceTaskId, e.recipe.lesson?.id].includes(item.id),
+        )
         history.splice(history.indexOf(item), 1)
         if (latest.id === item.id) latest = history.length ? read(taskPath(history[0].id)) : null
         return { ok: true }

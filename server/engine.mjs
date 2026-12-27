@@ -998,6 +998,8 @@ export async function runTask({
               english,
               preflight.criteria,
               preflight.autoRepair,
+              preflight.compact,
+              preflight.lesson,
             )
           }
           let checked = await inspect(preflight.call)

@@ -1,3 +1,4 @@
+import { Lessons, type Selection } from './Lessons'
 import { EditReview } from './Receipt'
 import { diagnostic } from './diagnostics'
 import { LanguagePicker } from './LanguagePicker'
@@ -198,6 +199,7 @@ function App() {
     return model ? [e.name + ' → ' + model] : []
   })
   const preflight = usePreflight(draft)
+  const [selectionLesson, setLesson] = useState<Selection>()
   const canPreflight =
     mode === 'live' &&
     compactCli &&
@@ -312,6 +314,7 @@ function App() {
     setCompactCli(true)
     setTiered(true)
     preflight.reset()
+    setLesson(undefined)
     setCompactReview(true)
     budget.reset()
     reviewBudget.reset()
@@ -378,6 +381,35 @@ function App() {
     void action(async () => {
       if (files.length) attach(await readFiles(files))
     })
+  const taskRequest = {
+    mode,
+    language,
+    participants: draftTeam,
+    prompt: draft,
+    attachments,
+    skillIds: skills,
+    maxRounds: rounds,
+    discussion,
+    parentId: linkParent ? task?.id : undefined,
+    ...(mode === 'live' && {
+      auditMode,
+      compactCli: hasCli ? compactCli : undefined,
+      tiered: hasCli ? compactCli && !local && tiered : undefined,
+      ...(local && {
+        preflight: true,
+        autoRules: preflight.options.autoRules,
+        autoRepair: preflight.options.autoRepair,
+        sharedCache: preflight.options.sharedCache,
+        reuseAudits: preflight.options.sharedCache && preflight.options.reuseAudits,
+        receiptDays: preflight.options.sharedCache ? preflight.options.receiptDays : 0,
+        rules: preflight.rules,
+      }),
+      ...budget.limits,
+      incremental: linkParent && task?.mode === 'live' ? incremental : undefined,
+    }),
+  }
+  const lessonContext = local && view === 'confirm' ? JSON.stringify(taskRequest) : ''
+  const lesson = local && selectionLesson?.context === lessonContext ? selectionLesson.lesson : undefined
   const send = async (confirmed = false) => {
     if (!draft.trim() || pending || running) return
     if (draftTeam.length < 2) {
@@ -392,31 +424,8 @@ function App() {
     setPending(true)
     await action(async () => {
       const res = await api<{ id: string }>('tasks', {
-        mode,
-        language,
-        participants: draftTeam,
-        prompt: draft,
-        attachments,
-        skillIds: skills,
-        maxRounds: rounds,
-        discussion,
-        parentId: linkParent ? task?.id : undefined,
-        ...(mode === 'live' && {
-          auditMode,
-          compactCli: hasCli ? compactCli : undefined,
-          tiered: hasCli ? compactCli && !local && tiered : undefined,
-          ...(local && {
-            preflight: true,
-            autoRules: preflight.options.autoRules,
-            autoRepair: preflight.options.autoRepair,
-            sharedCache: preflight.options.sharedCache,
-            reuseAudits: preflight.options.sharedCache && preflight.options.reuseAudits,
-            receiptDays: preflight.options.sharedCache ? preflight.options.receiptDays : 0,
-            rules: preflight.rules,
-          }),
-          ...budget.limits,
-          incremental: linkParent && task?.mode === 'live' ? incremental : undefined,
-        }),
+        ...taskRequest,
+        ...(lesson && { lessonId: lesson.id, lessonFingerprint: lesson.fingerprint }),
       })
       choose(res.id)
       setDraft('')
@@ -1242,6 +1251,15 @@ function App() {
               />
               {hasCli && <CompactCli enabled={compactCli} change={setCompactCli} />}
               {canPreflight && <PreflightOptions model={data.preflightModel} state={preflight} />}
+              {local && (
+                <Lessons
+                  key={lessonContext}
+                  context={lessonContext}
+                  disabled={!!invalidOptions || pending}
+                  selected={lesson}
+                  select={setLesson}
+                />
+              )}
               {hasCli && compactCli && !local && (
                 <TieredRouting enabled={tiered} change={setTiered} routes={lightRoutes} />
               )}

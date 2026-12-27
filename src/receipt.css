@@ -100,3 +100,41 @@
 .receipt-duration .muted {
   margin: 8px 0 0;
 }
+.lesson-choice {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: var(--soft);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.lesson-choice .row {
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.lesson-choice b {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lesson-choice p {
+  font-size: 13px;
+  line-height: 1.6;
+  color: #bbc3d7;
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+}
+.lesson-choice article {
+  border-top: 1px solid #384053;
+  margin-top: 12px;
+  padding-top: 10px;
+}
+.lesson-choice summary {
+  margin-top: 9px;
+  cursor: pointer;
+  color: var(--violet);
+}
+.lesson-choice button[aria-pressed='true'] {
+  color: var(--green);
+  border-color: currentColor;
+}

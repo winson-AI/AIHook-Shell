@@ -144,6 +144,7 @@ export type Task = RecordHead & {
   reuseAudits?: boolean
   receiptDays?: number
   restoredReceipt?: boolean
+  lesson?: import('./Lessons').Lesson
   receipt?: import('./Receipt').Receipt
   recheckOf?: string
   amended?: boolean

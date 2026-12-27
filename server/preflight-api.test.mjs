@@ -792,3 +792,48 @@ cliTest('a changed credential binding cannot resurrect a stored review after res
   await request('review-plan', { id: original.id, text: original.result }, 400)
   await assert.rejects(stat(join(directory, '.receipts', 'approvals.bin')), (e) => e.code === 'ENOENT')
 })
+
+cliTest(
+  'revision lesson preview is free, a new draft gets two independent adapter votes, and only that new receipt is reusable',
+  async (t) => {
+    const { run, request, input, local, calls, rejectOnce, restart, responses } = await fixture(t)
+    await rejectOnce()
+    const source = await run()
+    assert.equal(source.status, 'completed')
+    assert(source.events.some((e) => e.verdict === 'revise'))
+    const originalCalls = await calls()
+    const { matches } = await request('lessons', input)
+    assert.equal(matches.length, 1)
+    const [lesson] = matches
+    assert.equal(lesson.id, source.id)
+    assert(!JSON.stringify(lesson).includes(source.result))
+    assert.deepEqual(await calls(), originalCalls)
+    assert.equal(local.length, 1)
+    const choice = { lessonId: source.id, lessonFingerprint: lesson.fingerprint }
+    const other = { ...input, prompt: 'A different software review' }
+    assert.deepEqual((await request('lessons', other)).matches, [])
+    await request('tasks', { ...other, ...choice }, 400)
+    await request('tasks', { ...input, ...choice, lessonFingerprint: 'edited' }, 400)
+    await request('tasks', { ...input, lesson: { correction: 'invented' } }, 400)
+    responses.push(({ payload, checkIds }) => {
+      assert.deepEqual(payload.lesson.findings, lesson.findings)
+      assert.equal(payload.lesson.correction, lesson.correction)
+      assert(!Object.hasOwn(payload.lesson, 'votes'))
+      return JSON.stringify({ draft: 'A new test plan covers both the input and output.', checked: checkIds })
+    })
+    const fresh = await run(choice)
+    assert.equal(fresh.status, 'completed', fresh.error)
+    assert.equal(fresh.cacheHit, false)
+    assert.notEqual(fresh.result, source.result)
+    assert.notEqual(fresh.receipt.id, source.receipt.id)
+    assert.equal(fresh.usage.calls, 3)
+    assert.deepEqual((await calls()).slice(-2).sort(), votes)
+    await restart()
+    const reused = await run(choice)
+    assert.equal(reused.usage.calls, 0)
+    assert(reused.restoredReceipt)
+    await request('delete', { id: source.id })
+    await request('tasks', { ...input, ...choice }, 400)
+    await request('review-plan', { id: fresh.id, text: fresh.result }, 400)
+  },
+)
