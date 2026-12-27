@@ -195,3 +195,101 @@ test('count rules reject ambiguous configurations and count non-overlapping lite
   assert.deepEqual(failures('aaa', validateRules({ count: { phrase: 'aa', exact: 1 } }), true), [])
   assert.deepEqual(failures('.*.*', validateRules({ count: { phrase: '.*', exact: 2 } }), true), [])
 })
+
+async function gated({ first, limit = 6, second, hit = false, rounds = 2 }) {
+  const calls = [],
+    events = [],
+    usage = emptyUsage()
+  const plan = prepare(task, old, binding)
+  const result = await runTask({
+    ...task,
+    reference: old,
+    usage,
+    callBudget: limit,
+    maxRounds: rounds,
+    preflight: {
+      ...plan,
+      rules: task.rules,
+      autoRepair: true,
+      hit,
+      cachedDraft: hit ? { text: ready.draft } : undefined,
+    },
+    emit: (e) => events.push(e),
+    invoke: async (req) => {
+      const data = JSON.parse(req.prompt)
+      calls.push({
+        id: req.id,
+        stage: req.stage,
+        round: data.round,
+        reusable: req.reusable,
+        system: req.system,
+      })
+      if (req.stage === 'preflight') return JSON.stringify(ready)
+      if (req.stage === 'synthesis') return 'A different test plan. Check all steps.'
+      const replace = data.round === 1 ? (req.id === 'A' ? first : second) : null
+      return JSON.stringify({
+        verdict: 'pass',
+        feedback: 'The test plan is independently verified.',
+        evidence: 1,
+        checked: data.checkIds,
+        ...replace,
+      })
+    },
+  })
+  return { ...result, calls, events, usage }
+}
+test('a rejected first draft skips the obsolete vote, verifies the proposed fix, and demands two new approvals', async () => {
+  const revision = 'Updated test plan. Recheck the records.'
+  const t = await gated({ first: { verdict: 'revise', revision } })
+  assert.equal(t.status, 'completed')
+  assert.equal(t.result, revision)
+  assert.deepEqual(
+    t.calls.map((r) => r.stage),
+    ['preflight', 'audit', 'audit', 'audit'],
+  )
+  assert.equal(t.calls[1].id, 'A')
+  assert.equal(t.calls[1].reusable, false)
+  assert.match(t.calls[1].system, /include revision/)
+  assert.equal(t.events.filter((e) => e.reviewCorrection).length, 1)
+  const votes = t.events.filter((e) => e.verdict === 'pass')
+  assert.equal(votes.length, 2)
+  assert(
+    votes.every((v) => v.round === 2 && v.replyTo === t.events.find((e) => e.reviewCorrection).messageId),
+  )
+  assert(votes.some((e) => e.checked.some((k) => k.startsWith('R'))))
+  assert(t.calls.slice(2).every((c) => !c.system.includes('include revision')))
+})
+test('partial approval, malformed evidence and unverifiable fixes cannot bypass the remaining checks', async () => {
+  const t = await gated({ first: { verdict: 'pass', revision: 'Do not trust this response.' } })
+  assert.equal(t.result, ready.draft)
+  assert.equal(t.calls.length, 3)
+  const invalid = await gated({ first: { verdict: 'revise', evidence: 'no such words', revision: 'test' } })
+  assert.equal(invalid.status, 'needs_review')
+  assert.equal(invalid.calls.length, 2)
+  assert(!invalid.events.some((e) => e.reviewCorrection))
+  for (const revision of [null, ready.draft, 'did not include the required phrase']) {
+    const fallback = await gated({ first: { verdict: 'revise', revision } })
+    assert.equal(fallback.status, 'completed')
+    assert.deepEqual(
+      fallback.calls.map((r) => r.stage),
+      ['preflight', 'audit', 'synthesis', 'audit', 'audit'],
+    )
+    assert(!fallback.events.some((e) => e.reviewCorrection))
+  }
+  const peer = await gated({ second: { verdict: 'revise', revision: 'Rejected test rewrite' } })
+  assert.equal(peer.calls.length, 6)
+  assert.notEqual(peer.result, 'Rejected test rewrite')
+})
+test('budget covers both initial votes before staging and never auto-approves a proposed fix', async () => {
+  const tooSmall = await gated({ limit: 2 })
+  assert.equal(tooSmall.usage.stop, 'calls')
+  assert.equal(tooSmall.calls.length, 1)
+  const deferred = await gated({ limit: 3, first: { verdict: 'revise', revision: 'A corrected test plan.' } })
+  assert.equal(deferred.status, 'needs_review')
+  assert.equal(deferred.usage.stop, 'calls')
+  assert.equal(deferred.calls.length, 2)
+  const cached = await gated({ limit: 2, hit: true })
+  assert.equal(cached.status, 'completed')
+  assert.equal(cached.calls.length, 2)
+  assert(cached.calls.every((c) => !c.system.includes('include revision')))
+})

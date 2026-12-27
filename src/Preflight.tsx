@@ -1,9 +1,12 @@
 import { useState } from 'react'
-import { tr } from './i18n'
+import { tr, language } from './i18n'
+import { inferRules, describeRules, mergeRules, validateRules } from '../server/acceptance.mjs'
 import { Tick } from './ui'
 
 const defaults = {
   enabled: false,
+  autoRules: true,
+  autoRepair: true,
   sharedCache: true,
   required: '',
   forbidden: '',
@@ -21,7 +24,7 @@ const phrases = (text: string) =>
 
 const invalidPhrase = (phrase: string) => Array.from(phrase).length > 100 || /[\r\n\0]/.test(phrase)
 
-export function usePreflight() {
+export function usePreflight(prompt: string) {
   const [options, setOptions] = useState(defaults)
   const update = (patch: Partial<typeof defaults>) => setOptions((current) => ({ ...current, ...patch }))
   const required = phrases(options.required)
@@ -47,12 +50,24 @@ export function usePreflight() {
     ...(options.maxChars && { maxChars }),
     ...(options.json && { json: true }),
   }
+  const criteria = options.enabled && options.autoRules ? inferRules(prompt.trim()) : {}
+  const preview: string[] = describeRules(criteria, language() === 'en')
+  let autoConflict = false
+  if (preview.length && !invalidPhrases && !invalidCount && !invalidLength && !conflict) {
+    try {
+      mergeRules(validateRules(rules), criteria)
+    } catch {
+      autoConflict = true
+    }
+  }
   return {
     options,
+    preview,
+    autoConflict,
     update,
     reset: () => setOptions(defaults),
     rules: Object.keys(rules).length ? rules : undefined,
-    invalid: invalidLength || invalidPhrases || invalidCount || conflict,
+    invalid: invalidLength || invalidPhrases || invalidCount || conflict || autoConflict,
     invalidLength,
     invalidPhrases,
     invalidCount,
@@ -69,6 +84,8 @@ export function PreflightOptions({
 }) {
   const { options, update, invalidLength, invalidPhrases, invalidCount, conflict } = state
   const label = tr('本地预审', 'Local preflight')
+  const auto = tr('自动提取验收条件', 'Extract acceptance criteria')
+  const repair = tr('本地自动纠错', 'Automatic local correction')
   const cache = tr('共享上下文缓存', 'Shared context cache')
   const enabled = options.enabled && !!model
   return (
@@ -88,16 +105,16 @@ export function PreflightOptions({
           {model && (
             <p>
               {tr(
-                '本机模型一次核对原任务、历史材料和未决意见并拟稿。规则校验通过后，Codex 和 Gemini CLI 各自终审。',
-                'A local model checks the task, history and open issues and drafts once. After validation, Codex and Gemini CLI review independently.',
+                '本机模型核对任务、历史材料和未决意见后拟稿。规则校验通过后，Codex 和 Gemini CLI 各自终审。',
+                'A local model checks the task, history and open issues and drafts a response. After validation, Codex and Gemini CLI review independently.',
               )}
             </p>
           )}
           {enabled && (
             <p>
               {tr(
-                '有未决意见时，增量交接只带入旧目标和完整意见（含证据）。旧稿正文保留在工作台，关闭增量交接才会发送。',
-                'With open issues, incremental handoff carries over only the earlier goal and all original feedback, including evidence. The old draft stays in the workspace unless you turn off incremental handoff.',
+                '有未决意见时，旧稿正文保留在工作台。自动拟稿可省略已退回的示例和建议，终审仍收到完整意见。关闭增量交接可带入旧稿。',
+                'With open issues, local drafting may omit rejected examples and suggestions. Both reviewers receive the full issues. The old draft stays in the workspace unless you turn off incremental handoff.',
               )}
             </p>
           )}
@@ -114,6 +131,75 @@ export function PreflightOptions({
       )}
       {enabled && (
         <>
+          <button
+            className={'choice ' + (options.autoRules ? 'on' : '')}
+            aria-label={auto}
+            aria-pressed={options.autoRules}
+            onClick={() => update({ autoRules: !options.autoRules })}
+          >
+            <div>
+              <b>{auto}</b>
+              <p>
+                {options.autoRules
+                  ? state.preview.length
+                    ? tr(
+                        '仅从本轮任务提取，不读取历史意见里的指令。',
+                        'Check the criteria extracted from this task before sending.',
+                      )
+                    : tr(
+                        '未发现明确的格式或数量要求。仍可手动设置校验规则。',
+                        'No explicit format or quantity detected. You can still set rules manually.',
+                      )
+                  : tr('仅使用手动填写的校验规则。', 'Use only manually specified rules.')}
+              </p>
+            </div>
+            <Tick on={options.autoRules} />
+          </button>
+          {!!state.preview.length && (
+            <div className="acceptance-preview">
+              <b>
+                {tr('验收条件预览', 'Acceptance preview')} · {state.preview.length}
+              </b>
+              <ul>
+                {state.preview.map((line, i) => (
+                  <li key={i}>{line}</li>
+                ))}
+              </ul>
+              <p className="muted">
+                {tr(
+                  '场景和操作用于指导拟稿，语义由两位终审员判断。提取不准确时可关闭自动提取。',
+                  'Topics and operations guide drafting. Both reviewers judge meaning. Turn extraction off if the preview is inaccurate.',
+                )}
+              </p>
+            </div>
+          )}
+          {state.autoConflict && (
+            <p className="warn" role="alert">
+              {tr(
+                '自动条件与手动规则冲突或超出上限。请调整规则或关闭自动提取。',
+                'Automatic and manual rules conflict or exceed limits. Edit the rules or disable extraction.',
+              )}
+            </p>
+          )}
+          <button
+            className={'choice ' + (options.autoRepair ? 'on' : '')}
+            aria-label={repair}
+            aria-pressed={options.autoRepair}
+            onClick={() => update({ autoRepair: !options.autoRepair })}
+          >
+            <div>
+              <b>{repair}</b>
+              <p>
+                {options.autoRepair
+                  ? tr(
+                      '先修正可安全处理的格式问题。初稿仍不合格时，最多再调用 1 次本机模型，计入预算。仍失败则停止，不发送终审。',
+                      'Fix safe formatting issues first. If the draft still fails, allow one additional budgeted local call. A second failure stops before review.',
+                    )
+                  : tr('本地校验不通过时直接停止。', 'Stop immediately when local checks fail.')}
+              </p>
+            </div>
+            <Tick on={options.autoRepair} />
+          </button>
           <button
             className={'choice ' + (options.sharedCache ? 'on' : '')}
             aria-label={cache}

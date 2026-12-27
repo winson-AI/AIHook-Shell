@@ -141,7 +141,7 @@ export function metered(invoke, usage, limits) {
       limits.record?.(row, request, text)
     }
   }
-  return (request) =>
+  const submit = (request) =>
     new Promise((resolve, reject) => {
       if (limits.recovery && Object.hasOwn(limits.recovery.done, request.key))
         return resolve(limits.recovery.done[request.key])
@@ -151,4 +151,17 @@ export function metered(invoke, usage, limits) {
       if (!queue.length) queueMicrotask(flush)
       queue.push({ request, input, resolve, reject })
     })
+  // Check a staged pair before paying for its first vote. Normal per-call
+  // admission still applies after the first reply supplies actual usage.
+  submit.admitPair = (plans) => {
+    if (limits.recovery && Object.hasOwn(limits.recovery.done, plans[0].key)) return
+    const reason = stopReason(
+      plans.map((request) => ({ request, input: estimate(request.system + '\n' + request.prompt) })),
+    )
+    if (reason) {
+      usage.stop = reason
+      throw new BudgetStop(reason)
+    }
+  }
+  return submit
 }

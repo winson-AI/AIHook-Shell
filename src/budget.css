@@ -104,3 +104,22 @@
   min-height: 23px;
   overflow-wrap: anywhere;
 }
+
+.acceptance-preview {
+  background: var(--soft);
+  padding: 12px 15px;
+  border-left: 3px solid var(--violet);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.acceptance-preview ul {
+  margin: 8px 0;
+  padding-left: 19px;
+}
+.acceptance-preview li {
+  margin: 5px 0;
+}
+.acceptance-preview li::marker {
+  color: var(--violet);
+}

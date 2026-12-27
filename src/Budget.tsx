@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { locale, tr } from './i18n'
+import { locale, language, tr } from './i18n'
+import { describeRules } from '../server/acceptance.mjs'
 import {
   stageNames,
   type AuditMode,
@@ -91,8 +92,14 @@ const estimateNote = () =>
     'The workspace checks visible text estimates before sending and uses CLI totals when reported. Single or concurrent calls can exceed the token budget. Provider charges may differ.',
   )
 
-export function callLimit(mode: AuditMode, members: number, rounds: number, preflight = false) {
-  if (preflight && mode === 'adaptive') return 3 * rounds
+export function callLimit(
+  mode: AuditMode,
+  members: number,
+  rounds: number,
+  preflight = false,
+  autoRepair = false,
+) {
+  if (preflight && mode === 'adaptive') return 3 * rounds + Number(autoRepair)
   return mode === 'adaptive' ? 2 * members + 1 + (rounds - 1) * (members + 1) : (4 * members + 1) * rounds
 }
 
@@ -104,6 +111,7 @@ export function AuditOptions({
   lead,
   discussion,
   preflight,
+  autoRepair,
   sharedCache,
 }: {
   mode: AuditMode
@@ -113,6 +121,7 @@ export function AuditOptions({
   lead: string
   discussion: Discussion
   preflight: boolean
+  autoRepair: boolean
   sharedCache: boolean
 }) {
   return (
@@ -130,7 +139,7 @@ export function AuditOptions({
               <b>{modeLabel(key)}</b>
               <p>
                 {tr('最多 ', 'Up to ')}
-                {callLimit(key, members, rounds, preflight)}
+                {callLimit(key, members, rounds, preflight, autoRepair)}
                 {tr(' 次调用', ' calls')}
               </p>
             </div>
@@ -141,8 +150,8 @@ export function AuditOptions({
       <p className="muted">
         {preflight
           ? tr(
-              `本地拟稿，省去两份云端提案。两位终审员须独立引用同一稿件并通过。有异议时由 ${lead} 修订后再次终审。首轮 3 次（含本地 1 次）${sharedCache ? '，缓存命中时 2 次' : ''}，后续每轮最多 3 次。`,
-              `One local draft replaces both cloud proposals. Both reviewers must independently quote and approve the same draft. If either objects, ${lead} revises it for another vote. The first round uses 3 calls including 1 local${sharedCache ? ', or 2 on a cache hit' : ''}. Up to 3 calls per revision.`,
+              `本地拟稿，省去两份云端提案。两位终审员须独立引用同一稿件并通过。${autoRepair && rounds > 1 ? `未命中缓存时先由 ${lead} 审核，若退回可同时提交修订稿，跳过旧稿另一票。新稿需重新双审。` : `有异议时由 ${lead} 修订后再次终审。`}首轮通常 3 次（含本地 1 次）${autoRepair ? '，本地纠错最多另加 1 次' : ''}${sharedCache ? '，缓存命中时 2 次' : ''}，后续每轮最多 3 次。`,
+              `One local draft replaces both cloud proposals. Both reviewers must independently quote and approve the same draft. ${autoRepair && rounds > 1 ? `On a cache miss ${lead} reviews first. Rejection skips the other vote on the old draft and can include a revision. Both must review the new text.` : `If either objects, ${lead} revises it for another vote.`} The first round normally uses 3 calls including 1 local${autoRepair ? ', plus at most one local correction' : ''}${sharedCache ? ', or 2 on a cache hit' : ''}. Up to 3 calls per revision.`,
             )
           : mode === 'adaptive'
             ? tr(
@@ -312,11 +321,14 @@ function subtotals(rows: RequestUsage[], label: string) {
 
 function requestLine(request: RequestUsage) {
   const stages = stageNames()
-  const stage = isLocal(request)
-    ? tr('本地预审', 'Local preflight')
-    : Object.hasOwn(stages, request.stage)
-      ? stages[request.stage as Stage]
-      : request.stage
+  const stage =
+    request.stage === 'repair'
+      ? tr('本地纠错', 'Local correction')
+      : isLocal(request)
+        ? tr('本地预审', 'Local preflight')
+        : Object.hasOwn(stages, request.stage)
+          ? stages[request.stage as Stage]
+          : request.stage
   return [
     request.name,
     stage,
@@ -359,6 +371,9 @@ function breakdown({
   compactCli,
   requests = [],
   preflightModel,
+  autoRules,
+  acceptance,
+  events,
   cacheHit,
   sharedCache,
 }: Task) {
@@ -391,6 +406,12 @@ function breakdown({
           ),
         ]
       : []),
+    ...(autoRules && acceptance
+      ? describeRules(acceptance, language() === 'en').map((s: string) => tr('验收 · ', 'Acceptance · ') + s)
+      : []),
+    ...(events ?? []).flatMap(
+      (e) => e.ruleErrors?.map((line) => tr('纠错原因 · ', 'Correction · ') + line) ?? [],
+    ),
     reuseSummary(requests),
     usage.estimatedCalls
       ? tr(

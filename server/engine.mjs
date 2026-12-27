@@ -1,4 +1,4 @@
-import { failures, readDraft, reviewerInput } from './preflight.mjs'
+import { failures, readDraft, reviewerInput, correctionRequest, repairKey } from './preflight.mjs'
 import { BudgetStop, emptyUsage, metered } from './budget.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -47,7 +47,7 @@ function parseObject(raw) {
 
 // A model may change punctuation or special spaces while copying. Offer
 // bounded, numbered, verbatim fragments without trusting model-supplied IDs.
-function excerpts(text) {
+function excerpts(text, compact = false) {
   const parts = text
     .split(/\n|\||(?<=[。？！；]|[.!?](?=\s))/u)
     .map((s) => s.trim())
@@ -55,11 +55,14 @@ function excerpts(text) {
     .map((s) => s.replace(/^(?:[-*>]|\d+\.)\s+/u, '').trim())
     .filter((s) => /[\p{L}\p{N}]/u.test(s) && Array.from(s).length >= 4)
   if (!parts.length) return undefined
-  const count = Math.min(8, parts.length)
+  const count = Math.min(compact ? 4 : 8, parts.length)
   const items = {}
   for (let i = 0; i < count; i++) {
     const index = count === 1 ? 0 : Math.round((i * (parts.length - 1)) / (count - 1))
-    items[i + 1] = Array.from(parts[index]).slice(0, 96).join('').trim()
+    items[i + 1] = Array.from(parts[index])
+      .slice(0, compact ? 40 : 96)
+      .join('')
+      .trim()
   }
   return items
 }
@@ -609,7 +612,7 @@ export async function runTask({
     } else emit(event)
     return messageId
   }
-  async function ask(stage, i, context = {}) {
+  async function ask(stage, i, context = {}, planOnly = false) {
     signal.throwIfAborted()
     const member = team[i]
     const pending =
@@ -722,14 +725,16 @@ export async function runTask({
             ', prefer the integer key of the most relevant passage in excerpts (no quotes). The system will retrieve the original text. A literal quote also works. Never splice or paraphrase.',
         )
       }
-      const packet = preflight && reviewing ? reviewerInput(preflight.brief, payload, english) : undefined
-      answer = await request({
+      const packet = preflight && reviewing ? reviewerInput(preflight.brief, payload, english, i) : undefined
+      const planned = {
         id,
         key: [round, stage, i, context.final ? 1 : 0].join('/'),
         route: route?.(id, stage),
         system: systemPrefix + (packet?.system ?? system),
         systemPrefix,
+        ...(context.offerRevision && { outputReserve: 1536 }),
         reusable:
+          !context.offerRevision &&
           !recheck &&
           (reviewing
             ? !context.final || round < maxRounds
@@ -741,7 +746,9 @@ export async function runTask({
         excerptCount: context.excerpts && Object.keys(context.excerpts).length,
         checkIds: context.checkIds,
         conversation: reviewing ? conversations[i].reviewer : conversations[i].author,
-      })
+      }
+      if (planOnly) return planned
+      answer = await request(planned)
     }
     signal.throwIfAborted()
     if (typeof answer !== 'string' || !answer.trim())
@@ -808,29 +815,41 @@ export async function runTask({
             'Independent review · Check direction, evidence and gaps',
           ),
     )
-    return Promise.all(
-      team.map(async (member, i) => {
-        const proposal = proposals[i]
-        const candidate = draft?.text ?? proposal.text
-        let review
-        if (proposal?.replyError) {
-          review = {
-            verdict: 'revise',
-            text: localize(
-              '定向回复无效。请逐字引用指定提案中的 4 至 240 个字符，说明取舍，用 10 至 600 字解释理由，完整新提案单独填写在 proposal 中。',
-              'Invalid reply. Quote 4–240 characters from the assigned proposal, give a decision and explain it in 10–600 characters. Put the full revision in proposal only.',
-            ),
-          }
-        } else {
-          const choices = focused ? excerpts(candidate) : undefined
-          const pending = snapshot.filter(
-            (issue) => !issue.agentId || (issue.agentId === member.id && issue.final === final),
-          )
-          // Inherited issues belong to the whole new team. Every final reviewer
-          // must acknowledge them on the same draft, even after a roster change.
-          const checkIds = pending.filter((issue) => final || issue.agentId).map((issue) => issue.id)
-          const raw = await ask('audit', i, {
+    const staged =
+      preflight?.autoRepair &&
+      !preflight.hit &&
+      final &&
+      round === 1 &&
+      round < maxRounds &&
+      team.length === 2
+    const first = staged ? team.findIndex((m) => m.auditorId === team[0].id) : -1
+    async function vote(i, planOnly = false) {
+      const member = team[i]
+      const proposal = proposals[i]
+      const candidate = draft?.text ?? proposal.text
+      let review
+      if (proposal?.replyError) {
+        review = {
+          verdict: 'revise',
+          text: localize(
+            '定向回复无效。请逐字引用指定提案中的 4 至 240 个字符，说明取舍，用 10 至 600 字解释理由，完整新提案单独填写在 proposal 中。',
+            'Invalid reply. Quote 4–240 characters from the assigned proposal, give a decision and explain it in 10–600 characters. Put the full revision in proposal only.',
+          ),
+        }
+      } else {
+        const choices = focused ? excerpts(candidate, preflight?.compactQuotes) : undefined
+        const pending = snapshot.filter(
+          (issue) => !issue.agentId || (issue.agentId === member.id && issue.final === final),
+        )
+        // Inherited issues belong to the whole new team. Every final reviewer
+        // must acknowledge them on the same draft, even after a roster change.
+        const checkIds = pending.filter((issue) => final || issue.agentId).map((issue) => issue.id)
+        const raw = await ask(
+          'audit',
+          i,
+          {
             candidate,
+            ...(i === first && { offerRevision: true, acceptance: preflight.criteria }),
             pending,
             checkIds,
             excerpts: choices,
@@ -843,26 +862,49 @@ export async function runTask({
                 reply: proposal.reply,
                 incoming: incoming(proposals, i),
               }),
-          })
-          review = parseReview(raw, candidate, english, choices, checkIds)
+          },
+          planOnly,
+        )
+        if (planOnly) return raw
+        review = parseReview(raw, candidate, english, choices, checkIds)
+        if (i === first && review.verdict === 'revise' && !review.replyError) {
+          const proposed = parseObject(raw)?.revision
+          if (
+            typeof proposed === 'string' &&
+            proposed.trim() &&
+            proposed.trim().replace(/\s+/gu, ' ') !== candidate.replace(/\s+/gu, ' ') &&
+            !failures(proposed.trim(), preflight.rules, english, preflight.criteria).length
+          )
+            review.revision = proposed.trim()
         }
-        const messageId = send('audit', 'review', review.text, member, {
-          verdict: review.verdict,
-          final,
-          replyTo: draft?.messageId ?? proposal.messageId,
-          ...(review.checked && { checked: review.checked }),
-          ...(review.citations && { citations: review.citations }),
-          ...((proposal?.replyError || review.replyError) && { replyError: true }),
-        })
-        return { id: member.id, messageId, ...review }
-      }),
-    )
+      }
+      const messageId = send('audit', 'review', review.text, member, {
+        verdict: review.verdict,
+        final,
+        replyTo: draft?.messageId ?? proposal.messageId,
+        ...(review.checked && { checked: review.checked }),
+        ...(review.citations && { citations: review.citations }),
+        ...((proposal?.replyError || review.replyError) && { replyError: true }),
+      })
+      return { id: member.id, messageId, ...review }
+    }
+    if (first >= 0) {
+      const second = 1 - first
+      request.admitPair(await Promise.all([vote(first, true), vote(second, true)]))
+      const lead = await vote(first)
+      // A rejected draft cannot win unanimous approval. Do not spend the
+      // second vote on it. A pass is never sufficient on its own.
+      if (lead.verdict !== 'pass') return [lead]
+      return [lead, await vote(second)]
+    }
+    return Promise.all(team.map((_, i) => vote(i)))
   }
   function blocked(errors) {
     usage.stop = 'rules'
     return { ...finish(errors.join('\n'), false), ruleErrors: errors }
   }
   async function adaptiveReview(proposals) {
+    let suggestion
     const seen = new Set()
     for (; round <= maxRounds; round++) {
       const localDraft = round === 1 && preflight
@@ -878,13 +920,48 @@ export async function runTask({
         )
         if (preflight.cachedDraft) {
           text = preflight.cachedDraft.text
-          const errors = failures(text, preflight.rules, english)
+          const errors = failures(text, preflight.rules, english, preflight.criteria)
           if (errors.length) return blocked(errors)
         } else {
-          const raw = await request({ ...preflight.call, signal })
-          signal.throwIfAborted()
-          const checked = readDraft(raw, preflight.call.checkIds, preflight.rules, english)
+          const inspect = async (call) => {
+            const raw = await request({ ...call, signal })
+            signal.throwIfAborted()
+            return readDraft(
+              raw,
+              call.checkIds,
+              preflight.rules,
+              english,
+              preflight.criteria,
+              preflight.autoRepair,
+            )
+          }
+          let checked = await inspect(preflight.call)
+          if (checked.errors.length && preflight.autoRepair) {
+            const correction = correctionRequest(preflight.call, checked, english)
+            if (correction) {
+              // Don't spend an extra call if we could not afford the two
+              // required votes afterwards. Replaying a paid turn is free.
+              if (
+                callBudget &&
+                !Object.hasOwn(recovery?.done ?? {}, repairKey) &&
+                usage.calls + 1 + team.length > callBudget
+              ) {
+                usage.stop = 'calls'
+                return { ...finish(checked.errors.join('\n'), false), ruleErrors: checked.errors }
+              }
+              send(
+                'synthesis',
+                'status',
+                localize('本地纠错 · 仅重试一次', 'Local correction · one attempt'),
+                undefined,
+                { ruleErrors: checked.errors },
+              )
+              checked = await inspect(correction)
+            }
+          }
           if (checked.errors.length) return blocked(checked.errors)
+          if (checked.normalized)
+            send('synthesis', 'status', localize('已移除 JSON 外层代码围栏', 'Removed JSON code fences'))
           text = checked.text
         }
       } else {
@@ -893,19 +970,23 @@ export async function runTask({
           'status',
           round === 1
             ? localize('合并独立提案，准备交叉审计', 'Merging proposals for cross-review')
-            : localize('按未决意见修订合并稿', 'Revising the draft for open issues'),
+            : suggestion
+              ? localize('复核首审提出的修订稿', 'Reviewing the first reviewer’s corrected draft')
+              : localize('按未决意见修订合并稿', 'Revising the draft for open issues'),
         )
-        text = same
-          ? proposals[0].text
-          : await ask(
-              'synthesis',
-              0,
-              round === 1
-                ? { proposals: proposals.map(({ name, role, text }) => ({ name, role, text })) }
-                : { previousFinal: workingText },
-            )
+        text = suggestion
+          ? suggestion.revision
+          : same
+            ? proposals[0].text
+            : await ask(
+                'synthesis',
+                0,
+                round === 1
+                  ? { proposals: proposals.map(({ name, role, text }) => ({ name, role, text })) }
+                  : { previousFinal: workingText },
+              )
         if (preflight) {
-          const errors = failures(text, preflight.rules, english)
+          const errors = failures(text, preflight.rules, english, preflight.criteria)
           if (errors.length) return blocked(errors)
         }
       }
@@ -926,13 +1007,17 @@ export async function runTask({
             ? preflight.cachedDraft?.author
               ? { cacheAuthor: preflight.cachedDraft.author, cacheHit: true }
               : { localDraft: preflight.call.route.model, cacheHit: preflight.hit }
-            : same
-              ? { reused: true }
-              : {},
+            : suggestion
+              ? { reviewCorrection: true, replyTo: suggestion.messageId }
+              : same
+                ? { reused: true }
+                : {},
         ),
       }
       const reviews = await audit(proposals, [], draft)
-      if (reviews.every((r) => r.verdict === 'pass')) return finish(text, true)
+      if (reviews.length === team.length && reviews.every((r) => r.verdict === 'pass'))
+        return finish(text, true)
+      suggestion = reviews.find((r) => r.revision)
       // A malformed receipt is not a content defect. Do not spend a rewrite
       // on it. The original can be explicitly reviewed again from history.
       if (round === maxRounds || !reviews.some((r) => r.verdict === 'revise' && !r.replyError))

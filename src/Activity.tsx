@@ -48,6 +48,7 @@ const verdict = (event: Log) =>
     : tr('需修订', 'Revise') + (event.issueId ? ' · ' + event.issueId : '')
 
 function stageLabel(event: Log) {
+  if (event.reviewCorrection) return tr('首审修订稿', 'First reviewer’s revision')
   if (event.cacheHit)
     return event.cacheAuthor ? tr('缓存修订稿', 'Cached revision') : tr('缓存初稿', 'Cached draft')
   if (event.localDraft) return tr('本地预审', 'Local preflight')

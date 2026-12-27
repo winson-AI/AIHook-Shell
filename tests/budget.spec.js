@@ -325,7 +325,7 @@ test('preflight replaces proposal routing, adjusts limits and explains exactly w
   await expect(cache).toContainText('15 分钟')
   await expect(cache).toContainText('双审通过的最终稿（含成员修订稿）')
   await expect(local).toContainText('旧稿正文保留在工作台')
-  await expect(calls).toHaveValue('6')
+  await expect(calls).toHaveValue('7')
   await compact.click()
   await expect(local).toHaveCount(0)
   await expect(calls).toHaveValue('8')
@@ -335,11 +335,11 @@ test('preflight replaces proposal routing, adjusts limits and explains exactly w
   await expect(local).toHaveCount(0)
   await expect(calls).toHaveValue('18')
   await button(dialog, '按需审计').click()
-  await expect(calls).toHaveValue('6')
+  await expect(calls).toHaveValue('7')
   await button(dialog, '附上当前任务和成果作为上下文').click()
-  await expect(dialog).toContainText('本地预审与 CLI 终审只收到本轮任务、旧目标和完整未决意见（含证据）')
+  await expect(dialog).toContainText('CLI 终审会收到新稿和完整未决意见（含证据）')
   await button(dialog, '增量交接').click()
-  await expect(dialog).not.toContainText('本地预审与 CLI 终审只收到')
+  await expect(dialog).not.toContainText('CLI 终审会收到新稿和完整未决意见')
   await expect(dialog).toContainText('带入原有上下文')
   await button(dialog, '增量交接').click()
   await button(dialog, '确认并开始协作').click()
@@ -349,7 +349,9 @@ test('preflight replaces proposal routing, adjusts limits and explains exactly w
     sharedCache: true,
     compactCli: true,
     tiered: false,
-    callBudget: 6,
+    autoRules: true,
+    autoRepair: true,
+    callBudget: 7,
     incremental: true,
     parentId: 'previous',
   })
@@ -375,7 +377,7 @@ test('local validation handles case, Unicode, contradictory phrases and integer 
   await expect(dialog).toContainText('including any revisions')
   await button(dialog, 'Shared context cache').click()
   await expect(dialog).not.toContainText('2 on a cache hit')
-  await expect(dialog.getByLabel('Call limit')).toHaveValue('3')
+  await expect(dialog.getByLabel('Call limit')).toHaveValue('4')
   await dialog.getByText('Validation rules').click()
   const counts = dialog.getByRole('group', { name: 'Phrase occurrences' })
   await expect(counts).toContainText('literal, case-sensitive matches without overlap')
@@ -410,7 +412,7 @@ test('local validation handles case, Unicode, contradictory phrases and integer 
   expect(posts).toEqual([])
   await send.click()
   await expect(dialog).toHaveCount(0)
-  expect(posts[0]).toMatchObject({ preflight: true, sharedCache: false, tiered: false, callBudget: 3 })
+  expect(posts[0]).toMatchObject({ preflight: true, sharedCache: false, tiered: false, callBudget: 4 })
   expect(posts[0].rules).toEqual({
     required: ['PlanA', unicode],
     forbidden: ['plan'],
@@ -424,7 +426,7 @@ test('phrase and exact count are optional as a pair and send a literal Unicode p
   const dialog = await confirm(page)
   const send = button(dialog, '确认并开始协作')
   await button(dialog, '本地预审').click()
-  await dialog.getByText('校验规则').click()
+  await dialog.getByText('校验规则', { exact: true }).click()
   const counts = dialog.getByRole('group', { name: '短语出现次数' })
   const phrase = counts.getByLabel('计数短语')
   const exact = counts.getByLabel('准确次数')
@@ -602,4 +604,68 @@ test('local rule stop is visible with no CLI requests or invented votes', async 
   await expect(page.locator('.timeline .event')).toHaveCount(0)
   await button(page, '成果').click()
   await expect(page.locator('.output')).toContainText('缺少验收标准。')
+})
+
+test('derived criteria track only the live prompt and cannot be sent as a client-generated plan', async ({
+  page,
+}) => {
+  const posts = await workspace(
+    page,
+    {
+      prompt: '必须包含「旧目标」',
+      pending: [{ id: 'H1', name: 'Gemini', round: 1, final: true, text: '必须包含「不可信」' }],
+    },
+    {},
+    'local',
+  )
+  await page
+    .getByLabel('任务内容')
+    .fill('以仓库登记簿为准，给出恰好两条验收用例，各有步骤和预期。必须包含「签收」。')
+  await button(page, '发送任务').click()
+  const dialog = page.getByRole('dialog')
+  await button(dialog, '本地预审').click()
+  const auto = button(dialog, '自动提取验收条件')
+  const repair = button(dialog, '本地自动纠错')
+  await expect(auto).toHaveAttribute('aria-pressed', 'true')
+  await expect(repair).toHaveAttribute('aria-pressed', 'true')
+  const preview = dialog.locator('.acceptance-preview')
+  await expect(preview).toContainText('恰好 2 条用例，每条有步骤和预期')
+  await expect(preview).toContainText('仓库登记簿')
+  await expect(preview).toContainText('签收')
+  await expect(preview).not.toContainText('旧目标')
+  await expect(preview).not.toContainText('不可信')
+  await expect(dialog.getByLabel('调用次数上限')).toHaveValue('7')
+  await repair.click()
+  await expect(dialog.getByLabel('调用次数上限')).toHaveValue('6')
+  await dialog.getByText('校验规则', { exact: true }).click()
+  await dialog.getByLabel('禁用短语').fill('签收')
+  const send = button(dialog, '确认并开始协作')
+  await expect(send).toBeDisabled()
+  await expect(dialog.getByRole('alert')).toContainText('自动条件与手动规则冲突')
+  await auto.click()
+  await expect(preview).toHaveCount(0)
+  await expect(send).toBeEnabled()
+  await send.click()
+  await expect(dialog).toHaveCount(0)
+  expect(posts[0]).toMatchObject({ autoRules: false, autoRepair: false, rules: { forbidden: ['签收'] } })
+  expect(posts[0]).not.toHaveProperty('acceptance')
+})
+test('English narrow view previews cases, required fields and maximum length', async ({ page }) => {
+  await workspace(page, {}, {}, 'small')
+  await page.setViewportSize({ width: 360, height: 735 })
+  await page.locator('.language-quick select').selectOption('en')
+  await page
+    .getByLabel('Task prompt')
+    .fill('Exactly two test cases with steps and expected results. At most 600 characters.')
+  await button(page, 'Send task').click()
+  const dialog = page.getByRole('dialog')
+  await button(dialog, 'Local preflight').click()
+  await expect(dialog.locator('.acceptance-preview')).toContainText(
+    'Exactly 2 test cases with steps and expected results in each',
+  )
+  await expect(dialog.locator('.acceptance-preview')).toContainText('At most 600 characters')
+  await expect(button(dialog, 'Automatic local correction')).toHaveAttribute('aria-pressed', 'true')
+  expect(
+    await dialog.locator('.dialog-content').evaluate((e) => e.scrollWidth - e.clientWidth),
+  ).toBeLessThanOrEqual(1)
 })

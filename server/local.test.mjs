@@ -173,7 +173,7 @@ test('preflight checks tags twice without discovery and sends only the text and 
   assert.equal(data.options.temperature, 0)
   assert.deepEqual(data.format, {
     type: 'object',
-    required: ['checked', 'corrections', 'draft'],
+    required: ['draft', 'checked', 'corrections'],
     additionalProperties: false,
     properties: {
       draft: { type: 'string' },

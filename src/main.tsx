@@ -195,7 +195,7 @@ function App() {
     const model = e.model.toLowerCase() === 'codex' ? data.lightModels?.codex : data.lightModels?.gemini
     return model ? [e.name + ' → ' + model] : []
   })
-  const preflight = usePreflight()
+  const preflight = usePreflight(draft)
   const canPreflight =
     mode === 'live' &&
     compactCli &&
@@ -207,7 +207,9 @@ function App() {
     recipients.every(supportsCompactCli) &&
     new Set(recipients.map((e) => e.model.toLowerCase())).size === 2
   const local = canPreflight && !!data.preflightModel && preflight.options.enabled
-  const budget = useBudget(callLimit(auditMode, draftTeam.length, rounds, local))
+  const budget = useBudget(
+    callLimit(auditMode, draftTeam.length, rounds, local, preflight.options.autoRepair),
+  )
   const invalidOptions = budget.invalid || (local && preflight.invalid)
   const reviewBudget = useBudget(reviewers.length)
   const unsupported = attachments.filter(
@@ -402,6 +404,8 @@ function App() {
           tiered: hasCli ? compactCli && !local && tiered : undefined,
           ...(local && {
             preflight: true,
+            autoRules: preflight.options.autoRules,
+            autoRepair: preflight.options.autoRepair,
             sharedCache: preflight.options.sharedCache,
             rules: preflight.rules,
           }),
@@ -1159,6 +1163,7 @@ function App() {
                 lead={draftTeam[0]?.name}
                 discussion={discussion}
                 preflight={local}
+                autoRepair={preflight.options.autoRepair}
                 sharedCache={preflight.options.sharedCache}
               />
               {hasCli && <CompactCli enabled={compactCli} change={setCompactCli} />}
@@ -1200,8 +1205,8 @@ function App() {
                       <p className="muted">
                         {local && incremental && task.status === 'needs_review' && task.pending?.length
                           ? tr(
-                              '本地预审与 CLI 终审只收到本轮任务、旧目标和完整未决意见（含证据），终审另收到新稿。关闭增量交接可带入旧稿正文。',
-                              'Local preflight and CLI reviewers receive only this task, the earlier goal and all original open issues with their evidence. Reviewers also receive the new draft. Turn off incremental handoff to include the old draft.',
+                              '本机拟稿可省略旧示例和建议，CLI 终审会收到新稿和完整未决意见（含证据）。关闭增量交接可带入旧稿正文。',
+                              'Local drafting can omit old examples and suggestions. Reviewers receive the new draft and the full open issues with their evidence. Turn off incremental handoff to include the old draft.',
                             )
                           : incremental
                             ? tr(

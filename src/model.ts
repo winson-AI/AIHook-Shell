@@ -55,8 +55,10 @@ export type Log = {
   amended?: boolean
   reused?: boolean
   localDraft?: string
+  reviewCorrection?: boolean
   cacheHit?: boolean
   cacheAuthor?: string
+  ruleErrors?: string[]
   final?: boolean
   round: number
   text: string
@@ -105,6 +107,9 @@ export type Task = RecordHead & {
   discussion?: Discussion
   compactCli?: boolean
   preflightModel?: string
+  autoRepair?: boolean
+  autoRules?: boolean
+  acceptance?: ReturnType<typeof import('../server/acceptance.mjs').inferRules>
   sharedCache?: boolean
   cacheHit?: boolean
   ruleErrors?: string[]

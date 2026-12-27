@@ -1,5 +1,7 @@
+import { inferRules } from './acceptance.mjs'
 import {
   configError,
+  mergeRules,
   preflightModel,
   localId,
   localKey,
@@ -411,11 +413,13 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
     const crew = pool.filter((e) => ids.has(e.id))
     const models = routesFor(crew)
     task.checkpoint = checkpointFor(task, crew, models, reference, recheck)
-    const { preflight = false, sharedCache = preflight } = data
+    const { preflight = false, sharedCache = preflight, autoRules = preflight, autoRepair = false } = data
     check(
       typeof preflight === 'boolean' &&
         typeof sharedCache === 'boolean' &&
-        (preflight || (!sharedCache && data.rules === undefined)),
+        typeof autoRules === 'boolean' &&
+        typeof autoRepair === 'boolean' &&
+        (preflight || (!sharedCache && !autoRules && !autoRepair && data.rules === undefined)),
       configError,
     )
     if (preflight) {
@@ -424,10 +428,14 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         model && !recheck && auditMode === 'adaptive' && compactCli && task.checkpoint && crew.length === 2,
         configError,
       )
+      const acceptance = autoRules ? inferRules(prompt) : {}
       Object.assign(task, {
         preflightModel: model,
         sharedCache,
-        rules: validateRules(data.rules),
+        autoRules,
+        autoRepair,
+        acceptance,
+        rules: mergeRules(validateRules(data.rules), acceptance),
         tiered: false,
         cacheHit: false,
       })
@@ -600,10 +608,11 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
           reusable,
           route,
           systemPrefix,
+          shape,
         }) {
-          if (id === localId && stage === 'preflight' && preflight) {
+          if (id === localId && (stage === 'preflight' || stage === 'repair') && preflight) {
             return local(() =>
-              discovery.preflight(checkpoint.binding, { system, prompt, signal, onUsage, checkIds }),
+              discovery.preflight(checkpoint.binding, { system, prompt, signal, onUsage, checkIds, shape }),
             )
           }
           const endpoint = lookup(pool, id)

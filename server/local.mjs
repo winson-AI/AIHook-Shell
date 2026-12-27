@@ -428,10 +428,27 @@ export function createDiscovery({ request = ollama, inspect = inspectCli, deskto
       throw Error('预审需要名称和摘要唯一的本机 Ollama 模型。')
     return { model, digest }
   }
-  async function preflight({ model, digest }, { system, prompt, signal, onUsage, checkIds = [] }) {
+  async function preflight(
+    { model, digest },
+    { system, prompt, signal, onUsage, checkIds = [], shape = {} },
+  ) {
     const current = await preflightBinding(model, signal)
     if (current.digest !== digest) throw Error('预审模型已变更，请重新开始任务。')
     signal?.throwIfAborted()
+    const document = Object.keys(shape).length
+      ? { principle: { type: 'string' }, ...shape }
+      : { draft: { type: 'string' } }
+    const fields = {
+      ...document,
+      checked: {
+        type: 'array',
+        items: { type: 'string', ...(checkIds.length && { enum: checkIds }) },
+        minItems: checkIds.length,
+        maxItems: checkIds.length,
+        uniqueItems: true,
+      },
+      ...(checkIds.length && { corrections: { type: 'string' } }),
+    }
     const data = await request('chat', signal, {
       model,
       stream: false,
@@ -445,18 +462,8 @@ export function createDiscovery({ request = ollama, inspect = inspectCli, deskto
       keep_alive: '2m',
       format: {
         type: 'object',
-        properties: {
-          checked: {
-            type: 'array',
-            items: { type: 'string', ...(checkIds.length && { enum: checkIds }) },
-            minItems: checkIds.length,
-            maxItems: checkIds.length,
-            uniqueItems: true,
-          },
-          ...(checkIds.length && { corrections: { type: 'string' } }),
-          draft: { type: 'string' },
-        },
-        required: checkIds.length ? ['checked', 'corrections', 'draft'] : ['checked', 'draft'],
+        properties: fields,
+        required: Object.keys(fields),
         additionalProperties: false,
       },
     })
