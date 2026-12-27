@@ -1,3 +1,15 @@
+import {
+  certify,
+  entryFor,
+  checkBinding,
+  validEntry,
+  editPlan,
+  replayReceipt,
+  variantKey,
+  expired,
+  changed,
+  profileStamp,
+} from './receipts.mjs'
 import { inferRules } from './acceptance.mjs'
 import {
   configError,
@@ -182,6 +194,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       const info = resumeInfo(saved)
       check(info, '断点已失效，请重新发起任务')
       check(!info.retryAt || Date.now() >= info.retryAt, '请等待限流解除后再继续')
+      if (saved.checkpoint.edit?.mode === 'delta') check(hasBase(saved), expired)
       const pool = restorePool(saved, endpoints)
       if (saved.preflightModel)
         check(saved.preflightModel === preflightModel(), '预审模型已变更，请重新开始任务。')
@@ -197,6 +210,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       return begin(saved, pool, models, '', [], checkpoint.reference, checkpoint.recheck)
     }
     const { task, job, info } = paused
+    if (task.checkpoint?.edit?.mode === 'delta') check(hasBase(task), expired)
     check(!info.retryAt || Date.now() >= info.retryAt, '请等待限流解除后再继续')
     check(
       paused.connections.every((id) => endpoints.some((e) => e.id === id)),
@@ -413,7 +427,20 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
     const crew = pool.filter((e) => ids.has(e.id))
     const models = routesFor(crew)
     task.checkpoint = checkpointFor(task, crew, models, reference, recheck)
-    const { preflight = false, sharedCache = preflight, autoRules = preflight, autoRepair = false } = data
+    const {
+      preflight = false,
+      sharedCache = preflight,
+      autoRules = preflight,
+      autoRepair = false,
+      reuseAudits = sharedCache,
+    } = data
+    check(typeof reuseAudits === 'boolean' && (!reuseAudits || sharedCache), configError)
+    check(
+      !['receipt', 'proof', 'reviewAction', 'editOf', 'cachedDraft', 'draft', 'submittedDraft'].some((k) =>
+        Object.hasOwn(data, k),
+      ),
+      configError,
+    )
     check(
       typeof preflight === 'boolean' &&
         typeof sharedCache === 'boolean' &&
@@ -431,7 +458,9 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       const acceptance = autoRules ? inferRules(prompt) : {}
       Object.assign(task, {
         preflightModel: model,
+        sourceTaskId: previous?.id,
         sharedCache,
+        reuseAudits,
         autoRules,
         autoRepair,
         acceptance,
@@ -444,6 +473,79 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
     latest = task
     history.unshift(head(task))
     return begin(task, crew, models, extra, attachments, reference, recheck)
+  }
+  function hasBase(task) {
+    const base = cache.find((e) => e.proof?.id === task.checkpoint?.edit?.receiptId)
+    try {
+      checkBinding(base, endpoints, preflightModel())
+      return true
+    } catch {
+      return false
+    }
+  }
+  function liveEntry(task) {
+    if (task?.status !== 'completed' || !task.receipt) return
+    return cache.find(
+      (e) => e.proof?.id === task.receipt.id && e.text === task.result && validEntry(e, e.scope),
+    )
+  }
+  function requestEdit(data, preview) {
+    check(!running && !discovery.busy(), '请先等待当前任务完成或停止')
+    const allowed = ['id', 'text', 'force', 'expectedMode', 'callBudget', 'tokenBudget']
+    check(
+      Object.keys(data).every((k) => allowed.includes(k)) &&
+        typeof data.id === 'string' &&
+        (data.force === undefined || typeof data.force === 'boolean'),
+    )
+    check(
+      typeof data.text === 'string' &&
+        data.text.trim() &&
+        data.text.length <= 65536 &&
+        data.text.isWellFormed(),
+      '提交稿无效',
+    )
+    validateBudget(data)
+    const source = loadTask(data.id)
+    const entry = liveEntry(source)
+    checkBinding(entry, endpoints, preflightModel())
+    const plan = editPlan(cache, entry, data.text, data.force)
+    if (preview) return plan
+    check(plan.mode !== 'blocked', '提交稿未通过本地校验')
+    check(data.expectedMode === plan.mode, changed)
+    const id = randomUUID()
+    // An edit inherits the trusted task and original bindings. It cannot
+    // choose new roles, models, source issues, prompt or validation flags.
+    const task = {
+      ...structuredClone(entry.recipe),
+      id,
+      usage: emptyUsage(),
+      requests: [],
+      events: [],
+      status: 'running',
+      result: '',
+      createdAt: Date.now(),
+      editOf: source.id,
+      reviewAction: plan.mode,
+      amended: data.text !== entry.text,
+      reuseAudits: true,
+      cacheHit: plan.mode === 'reuse',
+      callBudget: data.callBudget ?? Math.max(1, plan.calls),
+      tokenBudget: data.tokenBudget,
+      pending: entry.recipe.handoff,
+    }
+    const pool = entry.connections.map((e) => lookup(endpoints, e.id))
+    const models = routesFor(pool)
+    task.checkpoint = checkpointFor(task, pool, models, entry.reference)
+    task.checkpoint.edit = {
+      receiptId: entry.proof.id,
+      text: data.text,
+      mode: plan.mode,
+      force: !!data.force,
+    }
+    save(taskPath(id), task)
+    latest = task
+    history.unshift(head(task))
+    return begin(task, pool, models, '', [], entry.reference)
   }
   function begin(task, pool, models, extra, attachments, reference, recheck) {
     const {
@@ -466,7 +568,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
     const controller = new AbortController()
     const connections = pool.map((p) => endpoints.find((e) => e.name === p.name)?.id ?? p.id)
     const attempts = new Map()
-    let preflight
+    let preflight, base, plan, slot, stamp
     const displayName = (id) => (id === localId ? 'Ollama' : lookup(pool, id).name)
     async function local(work) {
       try {
@@ -495,17 +597,42 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         )
         checkpoint.binding = binding
         const packet = prepare(task, reference, binding)
-        const cached = !saved && task.sharedCache && !checkpoint.inflight[localKey] && cache.get(packet.key)
-        if (cached) {
-          task.cacheHit = true
-          checkpoint.cachedDraft = { text: cached.text, author: cached.author }
+        stamp = profileStamp()
+        slot = packet.key
+        const edit = checkpoint.edit
+        if (edit?.mode === 'full' && saved && checkpoint.cachedDraft?.text === edit.text) {
+          // A pending full review relies only on the submitted text and
+          // paid turns. No cross-process receipt or old votes are accepted.
+          plan = { mode: 'full', calls: 2, reason: 'resumed' }
+          slot = variantKey(packet.key, edit.text)
+        } else if (edit) {
+          base = cache.find((e) => e.proof?.id === edit.receiptId)
+          checkBinding(base, endpoints, preflightModel())
+          check(validEntry(base, packet.key), expired)
+          plan = editPlan(cache, base, edit.text, edit.force)
+          check(plan.mode === edit.mode, changed)
+          if (plan.mode === 'reuse') {
+            const approved = cache.find((e) => e.proof?.id === plan.receiptId && validEntry(e, packet.key))
+            check(approved, expired)
+            return replayReceipt(task, approved)
+          }
+          const prior = cache.find((e) => e.scope === packet.key && e.text === edit.text)
+          slot = prior?.slot ?? variantKey(packet.key, edit.text)
+          checkpoint.cachedDraft = { text: edit.text }
+        } else {
+          const cached = !saved && task.sharedCache && !checkpoint.inflight[localKey] && cache.get(packet.key)
+          if (cached && cached.stamp === stamp) {
+            if (task.reuseAudits && validEntry(cached, packet.key)) return replayReceipt(task, cached)
+            task.cacheHit = true
+            checkpoint.cachedDraft = { text: cached.text, author: cached.author }
+          }
         }
         preflight = {
           ...packet,
-          brief: cached?.brief ?? packet.brief,
           rules: task.rules,
-          hit: task.cacheHit,
+          hit: task.cacheHit || !!edit,
           cachedDraft: checkpoint.cachedDraft,
+          plan,
         }
         save(taskPath(id), task)
       }
@@ -535,7 +662,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
                 if (checkpoints.size >= 4 || retryAt > Date.now() + checkpointTTL) throw new RateLimit()
                 const ready = Promise.withResolvers()
                 const info = {
-                  ...(checkpoint && { persistent: true }),
+                  ...(checkpoint && plan?.mode !== 'delta' && { persistent: true }),
                   failed: names,
                   saved: task.requests.filter((r) => !r.failed).length,
                   retryAt,
@@ -650,18 +777,24 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
     }
     const promise = execute()
       .then((result) => {
-        // Reuse only the actual unanimously approved text. When the lead
-        // revised a rejected local draft, preserve that attribution on reuse.
         if (preflight && task.sharedCache) {
-          const last = task.events.findLast((e) => e.stage === 'synthesis' && e.kind === 'message')
-          if (result.status === 'completed' && last?.text === result.result) {
-            if (!preflight.hit || last.round > 1)
-              cache.set(preflight.key, {
-                brief: preflight.brief,
-                text: last.text,
-                author: last.localDraft ? undefined : participants[0].name,
-              })
-          } else cache.remove(preflight.key)
+          if (result.status === 'completed') {
+            if (plan?.mode === 'delta') {
+              // Never convert stale scope into a pass during a slow review.
+              check(cache.find((e) => e === base) && validEntry(base, preflight.key), expired)
+            }
+            const completed = { ...task, ...result, ...(plan?.mode === 'delta' && { pending: [] }) }
+            const proof = certify(completed, base, plan)
+            check(proof, '审计凭证未通过校验')
+            task.pending = completed.pending
+            task.receipt = proof
+            task.reviewAction = plan?.mode ?? 'issued'
+            const entry = entryFor(completed, checkpoint, preflight, proof, slot, base)
+            cache.set(slot, entry)
+          } else if (!plan || plan.mode === 'full') {
+            const revoked = cache.get(slot)
+            if (revoked) cache.revoke((e) => e.slot === slot || e.root.id === revoked.proof.id)
+          }
         }
         delete task.checkpoint
         Object.assign(task, result)
@@ -701,11 +834,13 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
     const task = !id || id === latest?.id ? latest : read(taskPath(lookup(history, id).id))
     if (!task) return null
     const { checkpoint, ...visible } = task
+    const lost = task.status === 'failed' && checkpoint?.edit?.mode === 'delta' && !hasBase(task)
     return {
       ...visible,
       pending: task.pending ?? pendingReviews(task),
-      resume: checkpoints.get(task.id)?.info ?? resumeInfo(task),
+      ...(lost ? { error: expired } : { resume: checkpoints.get(task.id)?.info ?? resumeInfo(task) }),
       ...(eligibleDraft(task) && { canRecheck: true }),
+      ...(liveEntry(task) && { canReviewDraft: true }),
     }
   }
   async function route(method, url, data, signal) {
@@ -734,6 +869,10 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       case '/api/tasks':
         check(!discovery.busy(), '等待本机扫描或报到结束后再启动任务。')
         return launch(data)
+      case '/api/review-plan':
+        return requestEdit(data, true)
+      case '/api/review-draft':
+        return requestEdit(data, false)
       case '/api/resume':
         check(Object.keys(data).length === 1 && typeof data.id === 'string')
         return resume(data.id)

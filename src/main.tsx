@@ -1,3 +1,4 @@
+import { EditReview } from './Receipt'
 import { diagnostic } from './diagnostics'
 import { LanguagePicker } from './LanguagePicker'
 import { tr, useLanguage, locale } from './i18n'
@@ -407,6 +408,7 @@ function App() {
             autoRules: preflight.options.autoRules,
             autoRepair: preflight.options.autoRepair,
             sharedCache: preflight.options.sharedCache,
+            reuseAudits: preflight.options.sharedCache && preflight.options.reuseAudits,
             rules: preflight.rules,
           }),
           ...budget.limits,
@@ -793,6 +795,14 @@ function App() {
             }}
             expand={() => setView('activity')}
             resume={mobileFeed && task?.resume && !pending && !running ? openResume : undefined}
+            editReview={
+              task?.canReviewDraft && !running && !pending
+                ? () => {
+                    warn('')
+                    setView('editReview')
+                  }
+                : undefined
+            }
             recheck={
               canRecheck && !pending
                 ? () => {
@@ -823,7 +833,7 @@ function App() {
             if (view === 'nearby') phone.client?.end()
             close()
           }}
-          wide={['activity', 'team', 'detail', 'local'].includes(view)}
+          wide={['activity', 'team', 'detail', 'local', 'editReview'].includes(view)}
         >
           {view === 'mode' && (
             <ModePanel mode={mode} count={liveEndpoints.length} change={changeMode} connect={connect} />
@@ -1039,6 +1049,23 @@ function App() {
           {view === 'resume' && (
             <ResumeConfirmation task={task} busy={running} pending={pending} submit={resume} />
           )}
+          {view === 'editReview' && task && (
+            <EditReview
+              task={task}
+              pending={pending || running}
+              send={async (body) => {
+                if (running || pending) return
+                setPending(true)
+                await action(async () => {
+                  const res = await api<{ id: string }>('review-draft', body)
+                  choose(res.id)
+                  setTab('audit')
+                  await refresh()
+                })
+                setPending(false)
+              }}
+            />
+          )}
           {view === 'recheck' && (
             <div className="stack">
               {!canRecheck ? (
@@ -1165,6 +1192,7 @@ function App() {
                 preflight={local}
                 autoRepair={preflight.options.autoRepair}
                 sharedCache={preflight.options.sharedCache}
+                reuseAudits={preflight.options.reuseAudits}
               />
               {hasCli && <CompactCli enabled={compactCli} change={setCompactCli} />}
               {canPreflight && <PreflightOptions model={data.preflightModel} state={preflight} />}

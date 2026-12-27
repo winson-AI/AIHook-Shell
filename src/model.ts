@@ -20,6 +20,7 @@ export type View =
   | 'confirm'
   | 'recheck'
   | 'resume'
+  | 'editReview'
 export type Provider = 'ollama' | 'openai' | 'anthropic' | 'gemini' | 'a2a' | 'mcp' | 'cli'
 export type Endpoint = {
   id: string
@@ -56,6 +57,8 @@ export type Log = {
   reused?: boolean
   localDraft?: string
   reviewCorrection?: boolean
+  deltaOnly?: boolean
+  evidence?: string
   cacheHit?: boolean
   cacheAuthor?: string
   ruleErrors?: string[]
@@ -81,6 +84,7 @@ export type RequestUsage = {
   stage: string
   tier?: 'light' | 'standard' | 'local'
   incrementalAudit?: boolean
+  deltaReview?: boolean
   inFlight?: boolean
   model?: string
   inputTokens: number
@@ -133,6 +137,11 @@ export type Task = RecordHead & {
   handoff?: Blocker[]
   pending?: Blocker[]
   canRecheck?: boolean
+  canReviewDraft?: boolean
+  editOf?: string
+  reviewAction?: 'reuse' | 'issued' | 'delta' | 'full'
+  reuseAudits?: boolean
+  receipt?: import('./Receipt').Receipt
   recheckOf?: string
   amended?: boolean
 }

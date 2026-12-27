@@ -92,6 +92,7 @@ export function metered(invoke, usage, limits) {
     const row = {
       id: request.id,
       stage: request.stage,
+      ...(request.scoped && { deltaReview: true }),
       ...request.route,
       inputTokens: input,
       outputTokens: 0,

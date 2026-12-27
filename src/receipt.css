@@ -1,0 +1,77 @@
+.receipt-box {
+  padding: 12px 14px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--green);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  margin-bottom: 9px;
+  font-size: 13px;
+}
+.receipt-box > b,
+.receipt-box > .row {
+  color: var(--green);
+}
+.receipt-box p {
+  margin: 6px 0;
+  white-space: pre-wrap;
+}
+.receipt-box summary {
+  color: var(--violet);
+  cursor: pointer;
+  margin: 7px 0;
+}
+.receipt-box small {
+  display: block;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  margin-top: 4px;
+}
+.receipt-box section {
+  border-top: 1px solid var(--line);
+  padding-top: 9px;
+  margin-top: 10px;
+}
+.receipt-box .wide-btn {
+  margin-top: 10px;
+}
+.receipt-edit textarea {
+  width: 100%;
+  line-height: 1.55;
+  resize: vertical;
+  max-height: 42vh;
+  margin-top: 7px;
+}
+.receipt-edit .row.spread {
+  flex-wrap: wrap;
+}
+.receipt-diff {
+  display: grid;
+  gap: 4px;
+  margin: 9px 0;
+  min-width: 0;
+}
+.receipt-diff :is(del, ins) {
+  border-radius: 6px;
+  padding: 7px 9px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.receipt-diff del {
+  background: #412630;
+  color: #ffd2dc;
+}
+.receipt-diff ins {
+  background: #123934;
+  color: #a3ead6;
+}
+.receipt-diff del::before {
+  content: '− ';
+  font-weight: 700;
+}
+.receipt-diff ins::before {
+  content: '+ ';
+  font-weight: 700;
+}

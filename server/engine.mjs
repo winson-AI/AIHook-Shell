@@ -1,3 +1,4 @@
+import { changeInput, coversEdit } from './receipts.mjs'
 import { failures, readDraft, reviewerInput, correctionRequest, repairKey } from './preflight.mjs'
 import { BudgetStop, emptyUsage, metered } from './budget.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -136,6 +137,7 @@ function parseReview(raw, candidate, english, choices, checkIds) {
   const [evidence] = quotes
   const review = {
     verdict,
+    evidence,
     ...(quotes.length > 1 && { citations: quotes }),
     text: feedback.trim() + (english ? ' (Evidence: “' + evidence + '”)' : '（依据「' + evidence + '」）'),
   }
@@ -161,7 +163,9 @@ function parseReview(raw, candidate, english, choices, checkIds) {
 
 // Reconstruct the queue from host-created review events, including pre-0.6
 // records. Never derive resolution from a marker embedded in model prose.
-export function pendingReviews({ participants, events, handoff = [] }) {
+export function pendingReviews({ participants, events, handoff = [], status, receipt, reviewAction }) {
+  // The service stores receipt-backed outcomes after verifying the source.
+  if (status === 'completed' && receipt && ['reuse', 'delta'].includes(reviewAction)) return []
   const open = []
   const votes = new Set()
   let draft
@@ -883,6 +887,7 @@ export async function runTask({
         final,
         replyTo: draft?.messageId ?? proposal.messageId,
         ...(review.checked && { checked: review.checked }),
+        ...(preflight && review.evidence && { evidence: review.evidence }),
         ...(review.citations && { citations: review.citations }),
         ...((proposal?.replyError || review.replyError) && { replyError: true }),
       })
@@ -898,6 +903,66 @@ export async function runTask({
       return [lead, await vote(second)]
     }
     return Promise.all(team.map((_, i) => vote(i)))
+  }
+  // Only a server-held, unexpired base approval admits a focused edit.
+  // Previous votes remain in their own receipt; never emit them as new votes.
+  async function reviewEdit() {
+    const {
+      plan,
+      cachedDraft: { text },
+    } = preflight
+    const errors = failures(text, preflight.rules, english, preflight.criteria)
+    if (errors.length) return blocked(errors)
+    const delta = plan.mode === 'delta'
+    send(
+      'synthesis',
+      'status',
+      delta
+        ? localize('增量复核改动段落', 'Checking a changed passage')
+        : localize('完整复核提交稿', 'Reviewing the submitted draft in full'),
+    )
+    const messageId = send('synthesis', 'message', text, team[0], { amended: true })
+    if (!delta) {
+      const reviews = await audit([], [], { text, messageId })
+      return finish(text, reviews.length === team.length && reviews.every((v) => v.verdict === 'pass'))
+    }
+    const member = team.find((m) => m.auditorId === plan.reviewerId)
+    if (!member) throw Error('审计凭证已失效，请重新提交任务。')
+    const stage = 'audit'
+    send(stage, 'status', localize('仅核对改动与原要求', 'Reviewing the edit against the original task'))
+    const raw = await request({
+      id: plan.reviewerId,
+      key: '1/edit/0/1',
+      stage,
+      signal,
+      ...changeInput(preflight, english),
+      checkIds: ['D1'],
+      excerptCount: 1,
+      reusable: false,
+      route: route?.(plan.reviewerId, stage),
+      scoped: true,
+    })
+    signal.throwIfAborted()
+    let review = parseReview(raw.trim(), plan.newLine, english, { 1: plan.focus }, ['D1'])
+    const quotes = review.citations ?? [review.evidence]
+    if (review.verdict === 'pass' && !quotes.some((q) => coversEdit(q, plan))) {
+      review = {
+        verdict: 'revise',
+        replyError: true,
+        text: localize('引用未覆盖实际改动，需重新核验。', 'Evidence misses the actual edit. Review again.'),
+      }
+    }
+    send('audit', 'review', review.text, member, {
+      final: true,
+      deltaOnly: true,
+      replyTo: messageId,
+      verdict: review.verdict,
+      ...(review.evidence && { evidence: review.evidence }),
+      ...(review.citations && { citations: review.citations }),
+      ...(review.checked && { checked: review.checked }),
+      ...(review.replyError && { replyError: true }),
+    })
+    return finish(text, review.verdict === 'pass')
   }
   function blocked(errors) {
     usage.stop = 'rules'
@@ -1062,6 +1127,7 @@ export async function runTask({
         votes.every((r) => r.verdict === 'pass'),
       )
     }
+    if (preflight?.plan) return reviewEdit()
     if (preflight) return adaptiveReview([])
     send('brainstorm', 'status', localize('各成员独立构思方案', 'Drafting independent proposals'))
     let proposals = await propose('brainstorm')
@@ -1120,7 +1186,9 @@ export async function runTask({
   }
 
   function finish(text, passed) {
-    const pending = outstanding()
+    // A delta review is scoped to D1. Handoff checks are carried by the
+    // independently verified base receipt, not asserted by the delta vote.
+    const pending = preflight?.plan?.mode === 'delta' && passed ? [] : outstanding()
     const approved = passed && !pending.length
     const reason = {
       calls: localize('调用上限不足以完成下一批请求，已暂停。', 'The next batch exceeds the call limit.'),

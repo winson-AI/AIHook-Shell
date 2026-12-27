@@ -18,9 +18,10 @@ const fs = require('node:fs')
 const { join, basename } = require('node:path')
 const name = basename(process.argv[1])
 const file = key => join(process.env.HOME, key)
-const { stage, final, candidate, checkIds, excerpts } =
+const { stage, final, candidate, checkIds, excerpts,scope } =
   JSON.parse(fs.readFileSync(0, 'utf8').split('\n\n').at(-1))
 fs.appendFileSync(file('calls'), name + ':' + stage + '\n')
+if(scope==='D1')fs.writeFileSync(file('delta'),JSON.stringify({candidate,checkIds}))
 if (stage==='synthesis' && name==='codex') {
   console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'Corrected test plan after review.'}}))
   console.log(JSON.stringify({type:'turn.completed',usage:{input_tokens:80,output_tokens:12}}))
@@ -34,12 +35,13 @@ if (name === 'gemini' && fs.existsSync(file('limit'))) {
 } else {
   const suggest=name==='codex' && fs.existsSync(file('suggest'))
   if(suggest) fs.unlinkSync(file('suggest'))
+  const bad=fs.existsSync(file('bad'))
   const reject=name==='gemini' && fs.existsSync(file('reject'))
   if(reject) fs.unlinkSync(file('reject'))
   const text = JSON.stringify({
     verdict: (suggest||reject)?'revise':'pass',
     ...(suggest && {revision:'New test plan with a mandatory second check.'}),
-    evidence: excerpts?.[1] ?? candidate.slice(0, 24),
+    evidence: bad?candidate.slice(0,5):excerpts?.[1] ?? candidate.slice(0, 24),
     checked: checkIds,
     feedback: 'The clean build test checks the expected output.'
   })
@@ -152,6 +154,7 @@ async function fixture(t) {
     restart,
     finished,
     run: async (options) => finished(await request('tasks', { ...input, ...options })),
+    root,
     suggestOnce: () => writeFile(join(root, 'suggest'), ''),
     rejectOnce: () => writeFile(join(root, 'reject'), ''),
     limitOnce: () => writeFile(join(root, 'limit'), ''),
@@ -169,7 +172,7 @@ function approved(task, count) {
   assert.deepEqual(checks.map((e) => e.agentId).sort(), task.participants.map((m) => m.id).sort())
 }
 
-cliTest('a shared draft saves one local inference but requires two fresh CLI votes', async (t) => {
+cliTest('turning receipt reuse off saves one local inference but requires two fresh CLI votes', async (t) => {
   const { run, local, calls } = await fixture(t)
   const first = await run()
   approved(first, 3)
@@ -179,7 +182,7 @@ cliTest('a shared draft saves one local inference but requires two fresh CLI vot
   )
   assert.deepEqual(local, [{ model: 'small:local', digest: 'test-digest' }])
   assert.deepEqual((await calls()).sort(), votes)
-  const second = await run()
+  const second = await run({ reuseAudits: false })
   approved(second, 2)
   assert.notEqual(second.id, first.id)
   assert.deepEqual(
@@ -271,7 +274,7 @@ cliTest('only the approved revision enters the cache, even when the cached vote 
   assert.equal(first.result, 'Corrected test plan after review.')
   assert.notEqual(first.result, draft)
   await limitOnce()
-  const second = await run()
+  const second = await run({ reuseAudits: false })
   assert.equal(second.resume.saved, 1)
   assert.equal(second.cacheHit, true)
   await restart()
@@ -325,7 +328,7 @@ cliTest('a single local correction precedes both votes, the repaired text alone 
   assert.equal(result.events.filter((e) => e.ruleErrors?.length).length, 1)
   assert.equal(result.result.match(/Test case/g).length, 2)
   assert.deepEqual((await calls()).sort(), votes)
-  const cached = await run({ ...autoTask, callBudget: 2 })
+  const cached = await run({ ...autoTask, callBudget: 2, reuseAudits: false })
   assert.equal(cached.cacheHit, true)
   assert.equal(cached.result, result.result)
   assert.equal(cached.usage.calls, 2)
@@ -420,10 +423,183 @@ cliTest(
     assert.equal(done.events.filter((e) => e.reviewCorrection).length, 1)
     assert.equal(done.events.filter((e) => e.final && e.round === 2 && e.verdict === 'pass').length, 2)
     assert.equal(done.result, 'New test plan with a mandatory second check.')
-    const warm = await run({ ...options, callBudget: 2 })
+    const warm = await run({ ...options, callBudget: 2, reuseAudits: false })
     assert.equal(warm.cacheHit, true)
     assert.equal(warm.result, done.result)
     assert.equal(warm.usage.calls, 2)
     assert.equal(local.length, 1)
+  },
+)
+
+cliTest(
+  'identical work reuses an immutable two-vote receipt with zero inference and no synthetic votes',
+  async (t) => {
+    const { run, local, calls, request, input } = await fixture(t)
+    const initial = await run()
+    approved(initial, 3)
+    assert.equal(initial.receipt.sourceId, initial.id)
+    assert.equal(initial.receipt.votes.length, 2)
+    const repeat = await run({ callBudget: 1, tokenBudget: 1 })
+    assert.deepEqual(repeat.receipt, initial.receipt)
+    assert.equal(repeat.status, 'completed')
+    assert.equal(repeat.cacheHit, true)
+    assert.equal(repeat.reviewAction, 'reuse')
+    assert.deepEqual(repeat.requests, [])
+    assert.deepEqual(repeat.pending, [])
+    assert.equal(repeat.events.filter((e) => e.kind === 'review').length, 0)
+    assert.deepEqual(repeat.usage, {
+      calls: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      cachedTokens: 0,
+      estimatedCalls: 0,
+    })
+    assert.equal(local.length, 1)
+    assert.deepEqual((await calls()).sort(), votes)
+    assert.equal(repeat.canReviewDraft, true)
+    for (const attempt of [
+      { receipt: initial.receipt },
+      { proof: { id: initial.id } },
+      { cachedDraft: { text: 'fake' } },
+      { reuseAudits: 'yes' },
+      { sharedCache: false, reuseAudits: true },
+    ])
+      await request('tasks', { ...input, ...attempt }, 400)
+    await request('review-draft', { id: repeat.id, text: draft, expectedMode: 'reuse', votes: [] }, 400)
+    const edit = { id: repeat.id, text: draft }
+    const plan = await request('review-plan', edit)
+    assert.equal(plan.mode, 'reuse')
+    assert.equal(plan.calls, 0)
+    await request('delete', { id: initial.id })
+    await request('review-plan', edit, 400)
+    assert.equal((await run()).usage.calls, 3)
+  },
+)
+
+const detailed =
+  'Build test workflow. Read the full plan before starting.\n\n### Example\nReview the input file and verify the result.\n\nRetain detailed records for each release and preserve the earlier test baseline.'
+const revised = detailed.replace('input file', 'source file')
+async function withDraft(t) {
+  const f = await fixture(t)
+  f.responses.push(() => JSON.stringify({ draft: detailed, checked: [] }))
+  const original = await f.run()
+  assert.equal(original.status, 'completed')
+  return {
+    ...f,
+    original,
+    edit: async (text, more = {}) => {
+      const input = { id: original.id, text, ...more }
+      const plan = await f.request('review-plan', input)
+      return f.finished(await f.request('review-draft', { ...input, expectedMode: plan.mode }))
+    },
+  }
+}
+cliTest(
+  'single-line delta validates changed evidence and carries original proofs without replacing the original',
+  async (t) => {
+    const { edit, original, local, calls, root, request, run } = await withDraft(t)
+    const delta = await edit(revised)
+    assert.equal(delta.status, 'completed', delta.error)
+    assert.equal(delta.reviewAction, 'delta')
+    assert.equal(delta.result, revised)
+    assert.equal(delta.usage.calls, 1)
+    assert.equal(delta.requests[0].deltaReview, true)
+    assert.equal(delta.receipt.baseId, original.id)
+    assert.equal(delta.receipt.expiresAt, original.receipt.expiresAt)
+    assert.equal(delta.receipt.change.vote.name, 'Gemini')
+    assert.notEqual(delta.receipt.hash, original.receipt.hash)
+    assert.deepEqual(delta.receipt.votes, original.receipt.votes)
+    assert.deepEqual(JSON.parse(await readFile(join(root, 'delta'), 'utf8')), {
+      candidate: 'Review the source file and verify the result.',
+      checkIds: ['D1'],
+    })
+    const repeat = await edit(revised)
+    assert.equal(repeat.usage.calls, 0)
+    assert.equal(repeat.receipt.id, delta.receipt.id)
+    assert.equal((await run()).result, detailed)
+    const second = { id: delta.id, text: revised.replace('earlier test', 'prior test') }
+    assert.equal((await request('review-plan', second)).mode, 'full')
+    await request('review-draft', { ...second, expectedMode: 'delta' }, 400)
+    assert.equal(local.length, 1)
+    assert.equal((await calls()).length, 3)
+    const force = await edit(revised, { force: true })
+    assert.equal(force.usage.calls, 2)
+    assert.equal(force.reviewAction, 'full')
+    assert.equal(force.result, revised)
+  },
+)
+cliTest(
+  'invalid local checks, broad edits, forged flags and rejected deltas do not silently inherit approvals',
+  async (t) => {
+    const { edit, original, request, root, calls, rejectOnce } = await withDraft(t)
+    const invalid = { id: original.id, text: detailed.replaceAll('test', 'build') }
+    assert.equal((await request('review-plan', invalid)).mode, 'blocked')
+    await request('review-draft', { ...invalid, expectedMode: 'blocked' }, 400)
+    await request('review-draft', { id: original.id, text: revised, expectedMode: 'reuse' }, 400)
+    assert.equal((await calls()).length, 2)
+    const changed = detailed.replace('Build test workflow', 'A replacement test workflow')
+    const fresh = await edit(changed)
+    assert.equal(fresh.usage.calls, 2)
+    assert.equal(fresh.result, changed)
+    await rejectOnce()
+    const rejected = await edit(revised)
+    assert.equal(rejected.status, 'needs_review')
+    assert.ok(!rejected.receipt)
+    await writeFile(join(root, 'bad'), '1')
+    const invalidReceipt = await edit(revised)
+    assert.equal(invalidReceipt.status, 'needs_review')
+    assert.ok(!invalidReceipt.receipt && invalidReceipt.events.some((e) => e.replyError))
+  },
+)
+
+cliTest(
+  'expired edit scope cannot silently bill after restart but a full review can finish the missing vote',
+  async (t) => {
+    const { original, request, finished, limitOnce, restart, calls } = await withDraft(t)
+    await limitOnce()
+    const full = await finished(
+      await request('review-draft', {
+        id: original.id,
+        text: revised,
+        force: true,
+        expectedMode: 'full',
+        callBudget: 3,
+      }),
+    )
+    assert.deepEqual(full.resume.failed, ['Gemini'])
+    const before = await calls()
+    await restart()
+    const done = await finished(await request('resume', { id: full.id }))
+    assert.equal(done.status, 'completed', done.error)
+    assert.equal(done.result, revised)
+    assert.deepEqual(await calls(), [...before, 'gemini:audit'])
+    assert.equal(done.receipt.votes.length, 2)
+    await limitOnce()
+    const delta = await finished(
+      await request('review-draft', { id: done.id, text: detailed, expectedMode: 'delta', callBudget: 2 }),
+    )
+    assert.equal(delta.resume.failed[0], 'Gemini')
+    assert(!delta.resume.persistent)
+    const spent = await calls()
+    await restart()
+    const { task } = await request('state?id=' + delta.id)
+    assert(!task.resume)
+    assert.match(task.error, /凭证/)
+    await request('resume', { id: delta.id }, 400)
+    assert.deepEqual(await calls(), spent)
+  },
+)
+cliTest(
+  'an account configuration change invalidates receipt and edit planning, with no silent fallback',
+  async (t) => {
+    const { root, original, run, request, calls } = await withDraft(t)
+    await writeFile(join(root, 'profile'), '')
+    const before = await calls()
+    process.env.CODEX_HOME = join(root, 'profile')
+    await request('review-plan', { id: original.id, text: revised }, 400)
+    assert.deepEqual(await calls(), before)
+    const fresh = await run()
+    assert(!fresh.cacheHit)
+    assert.equal(fresh.usage.calls, 3)
   },
 )

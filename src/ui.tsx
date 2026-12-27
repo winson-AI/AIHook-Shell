@@ -96,6 +96,7 @@ const panels = () =>
     activity: [Bolt, tr('协作记录', 'Activity log')],
     mic: [Mic, tr('语音输入', 'Voice input')],
     confirm: [Radio, tr('确认实时协作', 'Confirm live task')],
+    editReview: [ShieldCheck, tr('修改或重新复核', 'Edit or review again')],
     recheck: [ShieldCheck, tr('确认复核', 'Confirm draft review')],
     resume: [RotateCcw, tr('确认恢复任务', 'Confirm task recovery')],
   }) as const

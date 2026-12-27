@@ -8,6 +8,7 @@ const defaults = {
   autoRules: true,
   autoRepair: true,
   sharedCache: true,
+  reuseAudits: true,
   required: '',
   forbidden: '',
   phrase: '',
@@ -211,8 +212,8 @@ export function PreflightOptions({
               <p>
                 {options.sharedCache
                   ? tr(
-                      '双审通过的最终稿（含成员修订稿）在本进程内保留 15 分钟。内容和原连接完全相同时跳过本地拟稿，仍由两位终审员重新审阅。',
-                      'Keep the final draft approved by both reviewers, including any revisions, in this process for 15 minutes. Identical content and connections let you skip local drafting. Both reviewers vote again each time.',
+                      '双审通过的最终稿（含成员修订稿）在本进程内保留 15 分钟。内容、模型和连接一致时可跳过本地拟稿。',
+                      'Keep the final draft approved by both reviewers, including any revisions, in this process for 15 minutes. Matching content, models and connections can skip local drafting.',
                     )
                   : tr(
                       '本次重新拟稿，不读写共享缓存。',
@@ -222,6 +223,30 @@ export function PreflightOptions({
             </div>
             <Tick on={options.sharedCache} />
           </button>
+          {options.sharedCache && (
+            <button
+              className={'choice ' + (options.reuseAudits ? 'on' : '')}
+              aria-label={tr('复用审计凭证', 'Reuse audit receipts')}
+              aria-pressed={options.reuseAudits}
+              onClick={() => update({ reuseAudits: !options.reuseAudits })}
+            >
+              <div>
+                <b>{tr('复用审计凭证', 'Reuse audit receipts')}</b>
+                <p>
+                  {options.reuseAudits
+                    ? tr(
+                        '相同任务和稿件通过本地校验后，复用有效凭证，模型调用为 0。时效敏感或登录账号有变化时请关闭。',
+                        'Use a valid receipt for an identical task and draft after local checks, with zero model calls. Turn this off for time-sensitive work or account changes.',
+                      )
+                    : tr(
+                        '即使命中缓存，也重新请求两份独立意见。',
+                        'Collect two new votes even on a cache hit.',
+                      )}
+                </p>
+              </div>
+              <Tick on={options.reuseAudits} />
+            </button>
+          )}
           <details className="preflight-rules">
             <summary>
               {tr('校验规则', 'Validation rules')}

@@ -113,6 +113,7 @@ export function AuditOptions({
   preflight,
   autoRepair,
   sharedCache,
+  reuseAudits,
 }: {
   mode: AuditMode
   change: (mode: AuditMode) => void
@@ -123,6 +124,7 @@ export function AuditOptions({
   preflight: boolean
   autoRepair: boolean
   sharedCache: boolean
+  reuseAudits: boolean
 }) {
   return (
     <div className="budget-options">
@@ -150,8 +152,8 @@ export function AuditOptions({
       <p className="muted">
         {preflight
           ? tr(
-              `本地拟稿，省去两份云端提案。两位终审员须独立引用同一稿件并通过。${autoRepair && rounds > 1 ? `未命中缓存时先由 ${lead} 审核，若退回可同时提交修订稿，跳过旧稿另一票。新稿需重新双审。` : `有异议时由 ${lead} 修订后再次终审。`}首轮通常 3 次（含本地 1 次）${autoRepair ? '，本地纠错最多另加 1 次' : ''}${sharedCache ? '，缓存命中时 2 次' : ''}，后续每轮最多 3 次。`,
-              `One local draft replaces both cloud proposals. Both reviewers must independently quote and approve the same draft. ${autoRepair && rounds > 1 ? `On a cache miss ${lead} reviews first. Rejection skips the other vote on the old draft and can include a revision. Both must review the new text.` : `If either objects, ${lead} revises it for another vote.`} The first round normally uses 3 calls including 1 local${autoRepair ? ', plus at most one local correction' : ''}${sharedCache ? ', or 2 on a cache hit' : ''}. Up to 3 calls per revision.`,
+              `本地拟稿，省去两份云端提案。两位终审员须独立引用同一稿件并通过。${autoRepair && rounds > 1 ? `未命中缓存时先由 ${lead} 审核，若退回可同时提交修订稿，跳过旧稿另一票。新稿需重新双审。` : `有异议时由 ${lead} 修订后再次终审。`}首轮通常 3 次（含本地 1 次）${autoRepair ? '，本地纠错最多另加 1 次' : ''}${sharedCache ? (reuseAudits ? '，凭证命中时 0 次' : '，缓存命中时 2 次') : ''}，后续每轮最多 3 次。`,
+              `One local draft replaces both cloud proposals. Both reviewers must independently quote and approve the same draft. ${autoRepair && rounds > 1 ? `On a cache miss ${lead} reviews first. Rejection skips the other vote on the old draft and can include a revision. Both must review the new text.` : `If either objects, ${lead} revises it for another vote.`} The first round normally uses 3 calls including 1 local${autoRepair ? ', plus at most one local correction' : ''}${sharedCache ? (reuseAudits ? ', or 0 with a valid receipt' : ', or 2 on a cache hit') : ''}. Up to 3 calls per revision.`,
             )
           : mode === 'adaptive'
             ? tr(
@@ -338,6 +340,7 @@ function requestLine(request: RequestUsage) {
         ? tr('标准', 'Standard')
         : '',
     request.model,
+    request.deltaReview && tr('仅复核改动', 'Change only'),
     request.incrementalAudit && tr('增量审计', 'Incremental review'),
     request.inFlight
       ? tr('调用中', 'In progress')
@@ -375,6 +378,7 @@ function breakdown({
   acceptance,
   events,
   cacheHit,
+  reviewAction,
   sharedCache,
 }: Task) {
   if (!usage) return []
@@ -390,15 +394,21 @@ function breakdown({
     tokens(usage),
     ...(preflightModel
       ? [
-          cacheHit
-            ? tr('共享缓存命中 · 跳过本地拟稿', 'Shared cache hit · Local drafting skipped')
-            : [
-                tr('本地预审', 'Local preflight'),
-                preflightModel,
-                sharedCache
-                  ? tr('共享缓存已启用', 'Shared cache on')
-                  : tr('共享缓存已关闭', 'Shared cache off'),
-              ].join(' · '),
+          reviewAction === 'reuse'
+            ? tr('已复用审计凭证 · 本次未请求模型', 'Audit receipt reused · No model requested')
+            : reviewAction === 'delta'
+              ? tr('增量复核 · 原双审覆盖未改内容', 'Change review · Prior votes cover unchanged text')
+              : reviewAction === 'full'
+                ? tr('修改稿完整双审', 'Full review of submitted draft')
+                : cacheHit
+                  ? tr('共享缓存命中 · 跳过本地拟稿', 'Shared cache hit · Local drafting skipped')
+                  : [
+                      tr('本地预审', 'Local preflight'),
+                      preflightModel,
+                      sharedCache
+                        ? tr('共享缓存已启用', 'Shared cache on')
+                        : tr('共享缓存已关闭', 'Shared cache off'),
+                    ].join(' · '),
           subtotals(requests.filter(isLocal), tr('本地 Ollama', 'Local Ollama')),
           subtotals(
             requests.filter((row) => !isLocal(row)),

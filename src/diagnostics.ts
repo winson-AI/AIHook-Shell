@@ -31,6 +31,11 @@ const english: Record<string, string> = {
   '预审需要名称和摘要唯一的本机 Ollama 模型。':
     'Preflight requires a local Ollama model with a unique name and digest.',
   '预审模型已变更，请重新开始任务。': 'The preflight model changed. Start a new task.',
+  '审计凭证已失效，请重新提交任务。': 'Receipt expired. Submit the task again.',
+  '复核范围已变化，请重新预览。': 'Review scope changed. Refresh the preview.',
+  提交稿未通过本地校验: 'Local validation failed.',
+  审计凭证未通过校验: 'The audit receipt could not be verified.',
+  提交稿无效: 'Invalid draft.',
   本地预审配置无效: 'Invalid local preflight configuration.',
   校验规则无效: 'Invalid validation rules.',
   '本地预审输入过长，请缩短任务或历史资料。':

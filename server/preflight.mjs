@@ -94,8 +94,8 @@ export function readDraft(raw, ids, rules, english, criteria = {}, allowFix = fa
   return { text, errors, ...(normalized && { normalized }) }
 }
 
-// Cache an immutable context and first draft, never a verdict or a native
-// session. The service owns this bounded map. No sharing across data roots.
+// In-memory draft and receipt cache owned by a single service. Never store
+// native session handles here. Lookups and edits cannot extend the deadline.
 export function sharedContexts(now = Date.now) {
   const entries = new Map()
   const ttl = 15 * 60 * 1000
@@ -110,12 +110,23 @@ export function sharedContexts(now = Date.now) {
       if (hit.expires <= now()) return remove(key)
       return hit.value
     },
+    revoke(predicate) {
+      for (const [key, entry] of entries) if (predicate(entry.value)) remove(key)
+    },
+    find(predicate) {
+      for (const key of entries.keys()) {
+        const entry = this.get(key)
+        if (entry && predicate(entry)) return entry
+      }
+    },
     set(key, value) {
       remove(key)
       if (entries.size >= 16) remove(entries.keys().next().value)
-      const timer = setTimeout(() => remove(key), ttl)
+      const expires = Math.min(now() + ttl, value.proof?.expiresAt ?? Infinity)
+      if (expires <= now()) return
+      const timer = setTimeout(() => remove(key), expires - now())
       timer.unref()
-      entries.set(key, { value: Object.freeze({ ...value }), expires: now() + ttl, timer })
+      entries.set(key, { value: Object.freeze({ ...value }), expires, timer })
     },
     remove,
     clear() {
@@ -207,7 +218,13 @@ export function prepare(task, reference, binding) {
   const key = createHash('sha256')
     .update(
       JSON.stringify([
-        'preflight-v4',
+        'preflight-v5',
+        task.sourceTaskId,
+        task.language,
+        task.incremental,
+        task.maxRounds,
+        task.auditMode,
+        task.compactCli,
         task.autoRules,
         task.autoRepair,
         criteria,

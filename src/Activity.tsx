@@ -1,3 +1,4 @@
+import { ReceiptPanel, receiptReport } from './Receipt'
 import { diagnostic } from './diagnostics'
 import { tr } from './i18n'
 import { TaskUsage, usageReport } from './Budget'
@@ -48,6 +49,7 @@ const verdict = (event: Log) =>
     : tr('需修订', 'Revise') + (event.issueId ? ' · ' + event.issueId : '')
 
 function stageLabel(event: Log) {
+  if (event.deltaOnly) return tr('改动复核', 'Change review')
   if (event.reviewCorrection) return tr('首审修订稿', 'First reviewer’s revision')
   if (event.cacheHit)
     return event.cacheAuthor ? tr('缓存修订稿', 'Cached revision') : tr('缓存初稿', 'Cached draft')
@@ -176,6 +178,7 @@ function auditReport(task: Task) {
     task.prompt,
     ...(task.parentTitle ? [tr('接续自', 'Continued from') + ' · ' + task.parentTitle] : []),
     ...usageReport(task),
+    ...receiptReport(task),
     ...issueRows(carriedIssues(task), true),
     ...issueRows(task.pending),
     ...rows,
@@ -320,11 +323,13 @@ export function EventItem({
         {review && (
           <div className="review-sub">
             {failed ? <ShieldAlert /> : <ShieldCheck />}
-            {event.final
-              ? tr('终审', 'Final review')
-              : event.replyError
-                ? tr('校验', 'Check')
-                : tr('审计', 'Audit')}{' '}
+            {event.deltaOnly
+              ? tr('仅核对改动', 'Change only')
+              : event.final
+                ? tr('终审', 'Final review')
+                : event.replyError
+                  ? tr('校验', 'Check')
+                  : tr('审计', 'Audit')}{' '}
             {task?.preflightModel ? tr('候选稿', 'Draft') : member?.name} {tr('· 第', '· Round')}{' '}
             {event.round} {tr('轮', '')}
           </div>
@@ -372,6 +377,7 @@ export function ActivityPanel({
   replaying,
   expand,
   recheck,
+  editReview,
   resume,
 }: {
   task: Task | null
@@ -383,6 +389,7 @@ export function ActivityPanel({
   replaying: boolean
   expand: () => void
   recheck?: () => void
+  editReview?: () => void
   resume?: () => void
 }) {
   const logs = task?.events || []
@@ -479,6 +486,9 @@ export function ActivityPanel({
                 ))}
               </div>
             )}
+            {task.receipt && (tab !== 'feed' || task.reviewAction === 'reuse') && (
+              <ReceiptPanel task={task} edit={editReview} />
+            )}
             {task.recheckOf && (
               <p className="muted">
                 {task.amended
@@ -539,22 +549,40 @@ export function ActivityPanel({
                   <div className="audit-summary">
                     <ShieldCheck />
                     <div>
-                      <b>
-                        {filtered.filter((e) => e.verdict === 'pass').length} {tr('次通过 ·', 'passed ·')}{' '}
-                        {filtered.filter((e) => e.verdict === 'revise').length}{' '}
-                        {tr('次要求修订', 'requested changes')}
-                      </b>
-                      <p>
-                        {finalReviews.length
-                          ? tr('合并稿终审通过 ', 'Final reviews passed ') +
-                            finalReviews.filter((e) => e.verdict === 'pass').length +
-                            ' / ' +
-                            task.participants.length
-                          : tr(
-                              '显示各轮审计与最终复核意见。',
-                              'Includes each review round and the final check.',
-                            )}
-                      </p>
+                      {task.reviewAction === 'reuse' || task.reviewAction === 'delta' ? (
+                        <>
+                          <b>
+                            {task.receipt
+                              ? task.receipt.change
+                                ? tr('改动已通过 · 原稿双审有效', 'Change approved · prior review retained')
+                                : tr('原稿双审已通过', 'Original draft approved by both')
+                              : tr('改动复核', 'Change review')}
+                          </b>
+                          <p>
+                            {tr('当前任务新增审计意见 ', 'New decisions in this task ')}
+                            {filtered.length}
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <b>
+                            {filtered.filter((e) => e.verdict === 'pass').length} {tr('次通过 ·', 'passed ·')}{' '}
+                            {filtered.filter((e) => e.verdict === 'revise').length}{' '}
+                            {tr('次要求修订', 'requested changes')}
+                          </b>
+                          <p>
+                            {finalReviews.length
+                              ? tr('合并稿终审通过 ', 'Final reviews passed ') +
+                                finalReviews.filter((e) => e.verdict === 'pass').length +
+                                ' / ' +
+                                task.participants.length
+                              : tr(
+                                  '显示各轮审计与最终复核意见。',
+                                  'Includes each review round and the final check.',
+                                )}
+                          </p>
+                        </>
+                      )}
                     </div>
                     {(filtered.length > 0 ||
                       !!task.handoff?.length ||

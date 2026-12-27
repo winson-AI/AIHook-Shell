@@ -91,7 +91,14 @@ export function ResumeConfirmation({
           'Reuse saved responses, retry only failed or unfinished requests and continue the remaining steps. Calls and tokens count toward the original task budget. Further requests may incur charges.',
         )}
       </p>
-      {persistent || restarted ? (
+      {task.reviewAction === 'delta' ? (
+        <p className="warn">
+          {tr(
+            '增量复核只能在原凭证有效期内继续。重启工作台或移除连接后，需重新提交。',
+            'Resume this change review before the original receipt expires. Restarting or removing a connection requires resubmission.',
+          )}
+        </p>
+      ) : persistent || restarted ? (
         <>
           {restarted && connections.length > 0 && (
             <p>

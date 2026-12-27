@@ -78,7 +78,7 @@ This option supports one Codex and one Gemini CLI connection on macOS or Linux, 
 2. On the confirmation screen enable **Adaptive review**, **Compact CLI context** and **Local preflight**. Check the acceptance preview. Extraction uses only the current task instruction, takes no model call and runs independently on the server. You can disable it and keep manual checks.
 3. With an incremental handoff from a rejected task with open issues, AIHook keeps the rejected body on the desktop. For structured drafting, the local model may receive defect descriptions without old samples, code or suggestions. Reviewers still receive the original open issues and evidence. Turn off incremental handoff to include the old text. The history body limit is 16,000 characters. Preflight instructions and input together are limited to 12,000 UTF-8 bytes.
 4. Each candidate must pass local checks before review. Automatic correction can remove Markdown fences around valid JSON. If the initial draft still fails, the workbench can spend one additional budgeted local call and check it again. It never silently truncates a draft or deletes excess cases. A second failure leaves the task in **Needs review**.
-5. With correction enabled, a revision round available and no cache hit, the lead reviews first. Rejection skips the obsolete second vote. The reviewer can include a complete revision in the rejection. Only grounded feedback with changed text that passes the rules can skip separate synthesis. Otherwise the usual revision or pending-review path applies. The session that wrote the revision is not reused to approve it. Each new draft needs two new votes.
+5. With correction enabled, a revision round available and no cache hit, the lead reviews first. Rejection skips the obsolete second vote. The reviewer can include a complete revision in the rejection. Only grounded feedback with changed text that passes the rules can skip separate synthesis. Otherwise the usual revision or pending-review path applies. The session that wrote the revision is not reused to approve it. An initial full review needs two votes. See below for edits backed by valid receipts.
 
 #### Supported acceptance criteria
 
@@ -96,8 +96,6 @@ Supported patterns vary by language. Exact case counts range from 1 to 10, inclu
 
 The first round typically uses one local draft and two review calls. Correction can add one local call. Each revision can add up to three requests. All calls use the same call and token budgets. The workbench checks the budget for both initial votes before starting a staged review, then counts only requests actually sent. Provider usage can exceed estimates.
 
-The in-process cache holds up to 16 unanimously approved drafts and their shared context for 15 minutes. Keys include the task, history, issues, team and roles, rules, switches, model settings and weight digest. A hit skips drafting, rechecks constraints and collects two fresh votes. Deleting a task, removing a connection or restarting clears the cache. Durable checkpoints are separate. Saved calls, corrections and budget use carry across restarts, with only missing requests retried.
-
 API clients add the fields below to `/api/tasks`. For preflight requests, `autoRules` defaults on. API clients must explicitly enable `autoRepair` to allow an extra local call and a first-review revision. Both options can be toggled in the desktop confirmation dialog. Manual rules are optional. Each phrase list allows eight entries, with 100 Unicode code points per phrase. Counts range from 1 to 100 and character limits from 1 to 65,536.
 
 ```json
@@ -106,6 +104,7 @@ API clients add the fields below to `/api/tasks`. For preflight requests, `autoR
   "compactCli": true,
   "preflight": true,
   "sharedCache": true,
+  "reuseAudits": true,
   "autoRules": true,
   "autoRepair": true,
   "rules": {
@@ -117,6 +116,48 @@ API clients add the fields below to `/api/tasks`. For preflight requests, `autoR
   }
 }
 ```
+
+#### Audit receipts and edited drafts
+
+The desktop confirmation screen enables shared caching and receipt reuse by default when you select local preflight. On full approval, AIHook checks two distinct reviewers' actual calls, citations on the same text and required issue IDs. The receipt records source task and message IDs, timestamps, evidence and a SHA-256 digest of the draft. This is a local audit record. It cannot authenticate an external identity or serve as a provider signature.
+
+| Action | New model calls | Checks |
+| --- | ---: | --- |
+| Submit an identical task and draft, or confirm an already reviewed edit again | 0 | Verify the receipt, draft, citations and rules. Keep the original review time. No new votes. |
+| Small wording change on one line | 1 | The lead's assigned reviewer receives the goal, rules, old and new lines, and an adjacent heading when available. The reviewer must acknowledge `D1` and cite the changed passage. |
+| Multiple lines, broad edits, changed evidence, key constraints or forced review | 2 | Both reviewers check the entire submitted text. The original record stays in history. AIHook does not rewrite the edit. |
+| Failed local checks | 0 | Keep the original draft and display errors for correction. |
+
+Select **Edit or review again** in Audit or Results. Preview runs locally. Cumulative changes are always compared against the last fully approved base. Eligibility requires one changed span on a single line. The longer side of the span must be at most 96 Unicode code points and at most 25% of the shorter draft. The line limit is 640 UTF-16 code units. Numbers, common negations, sensitive wording about permissions or payments, code, structure and lines containing prior citations can trigger full review. Text rules cannot detect every change in meaning. Select **Force full review** when facts, business logic or time-sensitive requirements change. An objection, inadequate context or missing evidence leaves the edited draft unapproved.
+
+The cache holds up to 16 entries per process for up to 15 minutes after full approval. Hits and edits cannot extend the deadline. Submitting the original input still returns the original draft. AIHook matches the task, parent, open issues, roles, connection IDs, review settings, rules, models and local weight digest. It checks metadata on common CLI configuration files and executables. It cannot detect every external account change. Disable receipt reuse after switching accounts or when fresh decisions are needed. Deleting a task, removing a connection or restarting clears active receipts. History and exports cannot restore permission to skip review. A zero-call hit still reads the local Ollama model inventory.
+
+Existing checkpoint recovery remains available for ordinary tasks and full reviews. Incremental reviews require a valid base receipt. A restart or expiry stops that recovery instead of silently triggering two paid requests.
+
+#### API
+
+- With `sharedCache` enabled on `/api/tasks`, `reuseAudits` defaults to true. Set it to `false` to reuse the draft with two fresh votes. Disable `sharedCache` to bypass cache reads and writes. Clients cannot supply receipts, votes or their own scope decision.
+- When `task.canReviewDraft` is true, POST `{"id":"approved-task-id","text":"complete proposed draft","force":false}` to `/api/review-plan`. Its `mode` is `reuse`, `delta`, `full` or `blocked`. The `calls` field gives the expected call count. Refresh the preview after edits.
+- Send the same ID and text with `expectedMode` and optional `force`, `callBudget` and `tokenBudget` to `/api/review-draft`. The server recomputes the plan and refuses scope changes. Inspect the new task's `reviewAction`, `receipt`, `requests` and `usage`. For a composite receipt, `votes` belong to the original review and `change.vote` covers only the edit.
+
+### v0.12.0 cold start, identical draft and local edit
+
+The same Chinese design task used the same parent, H1/H2, roles, two-round limit and budgets. Local preflight used `gemma4:latest`. Codex used `gpt-6.3-astra`. Gemini CLI received `gemini-3.1-flash-lite` and reported `gemini-3.5-flash-lite` locally.
+
+| Version and scenario | CLI + local calls | Input | Cache reads | Uncached input | Output | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| v0.11.0 cold | 3 + 1 | 12,227 | 2,944 | 9,283 | 2,721 | 14,948 |
+| v0.12.0 cold | 3 + 1 | 12,069 | 0 | 12,069 | 2,956 | 15,025 |
+| v0.11.0 identical | 2 + 0 | 6,162 | 0 | 6,162 | 1,876 | 8,038 |
+| v0.12.0 identical | 0 + 0 | 0 | 0 | 0 | 0 | 0 |
+| v0.11.0 full review of edit | 2 + 0 | 6,027 | 0 | 6,027 | 2,003 | 8,030 |
+| v0.12.0 incremental review | 1 + 0 | 561 | 0 | 561 | 977 | 1,538 |
+
+The older cold and identical runs came from live archives. The old version had no approved-draft editor. We verified the relevant modules against the v0.11.0 Git tag and supplied the identical edited text to the original full-review engine, without redrafting. The new version started in a separate directory and received the exact same request twice. Both usage records and process tracing confirmed that a hit read only the local inventory and started no CLI or inference.
+
+The edit clarified one step of the first test case, asking the reader to open the task prompt and check its audit list. Both versions reviewed the same SHA-256 digest. Gemini CLI independently checked and cited the change on line 10. Original approvals cover unchanged passages. Submitting the same edit a second time also used zero calls. That repeat is excluded from the table.
+
+One of each scenario reduced CLI calls from seven to four. Total usage including local inference fell from 31,016 to 16,563 (46.60%). Uncached input fell from 21,472 to 12,630. Cold usage rose by 77 tokens and uncached cold input increased by 2,786. The edited draft used 80.85% fewer tokens. Totals include reported reasoning tokens and cannot establish billing savings. New live validation used seven calls and 24,593 tokens including the old full-review comparison of 8,030 tokens. The other two older runs were not repeated.
 
 ### v0.11.0 cold and warm measurements
 

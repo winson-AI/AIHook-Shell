@@ -320,7 +320,12 @@ test('preflight replaces proposal routing, adjusts limits and explains exactly w
   await local.click()
   await expect(button(dialog, '分级路由')).toHaveCount(0)
   await expect(dialog).not.toContainText('定向讨论仅由汇总者')
+  const reuseAudits = button(dialog, '复用审计凭证')
+  await expect(reuseAudits).toHaveAttribute('aria-pressed', 'true')
+  await expect(dialog).toContainText('凭证命中时 0 次')
+  await reuseAudits.click()
   await expect(dialog).toContainText('缓存命中时 2 次')
+  await reuseAudits.click()
   await expect(cache).toHaveAttribute('aria-pressed', 'true')
   await expect(cache).toContainText('15 分钟')
   await expect(cache).toContainText('双审通过的最终稿（含成员修订稿）')
@@ -347,6 +352,7 @@ test('preflight replaces proposal routing, adjusts limits and explains exactly w
   expect(posts[0]).toMatchObject({
     preflight: true,
     sharedCache: true,
+    reuseAudits: true,
     compactCli: true,
     tiered: false,
     autoRules: true,
@@ -376,6 +382,7 @@ test('local validation handles case, Unicode, contradictory phrases and integer 
   await expect(dialog).toContainText('The old draft stays in the workspace')
   await expect(dialog).toContainText('including any revisions')
   await button(dialog, 'Shared context cache').click()
+  await expect(button(dialog, 'Reuse audit receipts')).toHaveCount(0)
   await expect(dialog).not.toContainText('2 on a cache hit')
   await expect(dialog.getByLabel('Call limit')).toHaveValue('4')
   await dialog.getByText('Validation rules').click()
