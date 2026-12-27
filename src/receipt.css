@@ -75,3 +75,28 @@
   content: '+ ';
   font-weight: 700;
 }
+.receipt-duration {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: var(--soft);
+  border-radius: 12px;
+}
+.receipt-duration label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.receipt-duration select {
+  max-width: 100%;
+  color: var(--text);
+  padding: 6px 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.receipt-duration .muted {
+  margin: 8px 0 0;
+}

@@ -9,6 +9,7 @@ const defaults = {
   autoRepair: true,
   sharedCache: true,
   reuseAudits: true,
+  receiptDays: 7,
   required: '',
   forbidden: '',
   phrase: '',
@@ -212,8 +213,8 @@ export function PreflightOptions({
               <p>
                 {options.sharedCache
                   ? tr(
-                      '双审通过的最终稿（含成员修订稿）在本进程内保留 15 分钟。内容、模型和连接一致时可跳过本地拟稿。',
-                      'Keep the final draft approved by both reviewers, including any revisions, in this process for 15 minutes. Matching content, models and connections can skip local drafting.',
+                      '保留双审通过的最终稿（含成员修订稿）。内容、模型和连接一致时可跳过本地拟稿。',
+                      'Keep the final draft approved by both reviewers, including any revisions. Matching content, models and connections can skip local drafting.',
                     )
                   : tr(
                       '本次重新拟稿，不读写共享缓存。',
@@ -246,6 +247,32 @@ export function PreflightOptions({
               </div>
               <Tick on={options.reuseAudits} />
             </button>
+          )}
+          {options.sharedCache && (
+            <div className="receipt-duration">
+              <label>
+                {tr('凭证保存时长', 'Receipt lifetime')}
+                <select
+                  value={options.receiptDays}
+                  onChange={(e) => update({ receiptDays: Number(e.target.value) })}
+                >
+                  <option value={0}>{tr('仅本次运行 · 15 分钟', 'Session only · 15 minutes')}</option>
+                  {[1, 7, 30].map((days) => (
+                    <option key={days} value={days}>
+                      {tr(`本机保存 ${days} 天`, `On this computer · ${days} ${days === 1 ? 'day' : 'days'}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="muted">
+                {options.receiptDays
+                  ? tr(
+                      '重启后可恢复原 CLI 连接与有效凭证，不保存登录凭据。命中不续期。需要最新判断时请关闭复用。',
+                      'Restore the original CLI connections and valid receipts on restart. Login credentials are excluded. Hits do not extend expiry. Disable reuse for fresh decisions.',
+                    )
+                  : tr('凭证只在本次运行内有效，退出即清除。', 'Receipts stay in memory and expire on exit.')}
+              </p>
+            </div>
           )}
           <details className="preflight-rules">
             <summary>

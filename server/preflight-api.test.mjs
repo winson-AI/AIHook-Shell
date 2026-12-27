@@ -1,6 +1,7 @@
+import { receiptStore } from './receipt-store.mjs'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, symlink, writeFile, stat, cp } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -89,13 +90,14 @@ async function fixture(t) {
   }
   const local = []
   const responses = []
+  const weights = { digest: 'test-digest' }
   async function restart() {
     await stop()
     api = createApi({
       directory,
       discovery: {
         busy: () => false,
-        preflightBinding: async (model) => ({ model, digest: 'test-digest' }),
+        preflightBinding: async (model) => ({ model, digest: weights.digest }),
         async preflight(binding, { prompt, system, signal, checkIds, onUsage, shape }) {
           local.push(binding)
           signal.throwIfAborted()
@@ -155,6 +157,9 @@ async function fixture(t) {
     finished,
     run: async (options) => finished(await request('tasks', { ...input, ...options })),
     root,
+    stop,
+    directory,
+    weights,
     suggestOnce: () => writeFile(join(root, 'suggest'), ''),
     rejectOnce: () => writeFile(join(root, 'reject'), ''),
     limitOnce: () => writeFile(join(root, 'limit'), ''),
@@ -479,10 +484,10 @@ cliTest(
 const detailed =
   'Build test workflow. Read the full plan before starting.\n\n### Example\nReview the input file and verify the result.\n\nRetain detailed records for each release and preserve the earlier test baseline.'
 const revised = detailed.replace('input file', 'source file')
-async function withDraft(t) {
+async function withDraft(t, overrides = {}) {
   const f = await fixture(t)
   f.responses.push(() => JSON.stringify({ draft: detailed, checked: [] }))
-  const original = await f.run()
+  const original = await f.run(overrides)
   assert.equal(original.status, 'completed')
   return {
     ...f,
@@ -555,7 +560,7 @@ cliTest(
 cliTest(
   'expired edit scope cannot silently bill after restart but a full review can finish the missing vote',
   async (t) => {
-    const { original, request, finished, limitOnce, restart, calls } = await withDraft(t)
+    const { original, request, finished, limitOnce, restart, calls } = await withDraft(t, { receiptDays: 0 })
     await limitOnce()
     const full = await finished(
       await request('review-draft', {
@@ -603,3 +608,187 @@ cliTest(
     assert.equal(fresh.usage.calls, 3)
   },
 )
+
+cliTest(
+  'a sealed receipt survives restart without exposing text or credentials and retains its original deadline',
+  async (t) => {
+    const { original, request, run, restart, directory, local, calls, edit } = await withDraft(t)
+    assert.equal(original.receiptDays, 7)
+    assert.equal(original.receipt.expiresAt - original.receipt.issuedAt, 7 * 86400000)
+    const dir = join(directory, '.receipts')
+    for (const [filename, expected] of [
+      ['', 0o700],
+      ['local.key', 0o600],
+      ['approvals.bin', 0o600],
+    ]) {
+      assert.equal((await stat(join(dir, filename))).mode & 0o777, expected)
+    }
+    const bytes = await readFile(join(dir, 'approvals.bin'))
+    assert(!bytes.includes(original.result) && !bytes.includes(original.id))
+    await restart()
+    const state = await request('state')
+    assert.equal(state.receiptStore.restored, 1)
+    assert.deepEqual(state.endpoints.map((e) => e.id).sort(), original.participants.map((p) => p.id).sort())
+    assert(state.endpoints.every((e) => e.kind === 'cli' && e.restored && !e.hasKey && !e.apiKey))
+    assert(!JSON.stringify(state).includes('test-digest'))
+    const warm = await run()
+    assert.equal(warm.usage.calls, 0)
+    assert.equal(warm.restoredReceipt, true)
+    assert.deepEqual(warm.receipt, original.receipt)
+    const delta = await edit(revised)
+    assert.equal(delta.usage.calls, 1)
+    assert.equal(delta.receipt.baseId, original.id)
+    assert.equal(delta.receipt.expiresAt, original.receipt.expiresAt)
+    await restart()
+    const edited = await edit(revised)
+    assert.equal(edited.restoredReceipt, true)
+    assert.deepEqual(edited.receipt, delta.receipt)
+    assert.equal(edited.usage.calls, 0)
+    assert.equal(local.length, 1)
+    assert.equal((await calls()).length, 3)
+    await request('receipts/clear', {})
+    await restart()
+    assert.equal((await request('state')).receiptStore.count, 0)
+    await request('review-plan', { id: original.id, text: original.result }, 400)
+  },
+)
+cliTest('a key change or damaged vault never promotes the history copy to an approval', async (t) => {
+  for (const name of ['approvals.bin', 'local.key']) {
+    const { original, directory, restart, request } = await withDraft(t)
+    const path = join(directory, '.receipts', name)
+    const bytes = await readFile(path)
+    bytes[bytes.length - 1] ^= 1
+    await writeFile(path, bytes)
+    await restart()
+    const state = await request('state')
+    assert.equal(state.receiptStore.restored, 0)
+    assert.equal(state.task.result, original.result)
+    assert.equal(state.endpoints.length, 0)
+    assert(!state.task.canReviewDraft)
+    await request('review-plan', { id: original.id, text: original.result }, 400)
+  }
+})
+cliTest(
+  'changed history, local weights, model configuration and session-only lifetime invalidate approvals',
+  async (t) => {
+    const { original, directory, run, request, restart, weights } = await withDraft(t)
+    await writeFile(join(directory, original.id + '.json'), JSON.stringify({ ...original, result: revised }))
+    const remade = await run()
+    assert.equal(remade.usage.calls, 3)
+    assert.notEqual(remade.receipt.id, original.receipt.id)
+    weights.digest = 'replaced'
+    const replacement = await run()
+    assert.equal(replacement.usage.calls, 3)
+    await request('review-plan', { id: remade.id, text: remade.result }, 400)
+    process.env.AIHOOK_CODEX_MODEL = 'another-standard'
+    await restart()
+    const state = await request('state')
+    assert.equal(state.endpoints.length, 0)
+    assert.equal(state.receiptStore.count, 0)
+  },
+)
+cliTest(
+  '15 minute session mode never creates durable credentials or restores stale CLI aliases',
+  async (t) => {
+    const { run, request, input, restart, directory } = await fixture(t)
+    for (const receiptDays of [2, 0.5, 31, '7', -1, null])
+      await request('tasks', { ...input, receiptDays }, 400)
+    const one = await run({ receiptDays: 0 })
+    assert.equal(one.receipt.expiresAt - one.receipt.issuedAt, 15 * 60 * 1000)
+    assert.equal((await run({ receiptDays: 0 })).usage.calls, 0)
+    await assert.rejects(stat(join(directory, '.receipts')), (e) => e.code === 'ENOENT')
+    await restart()
+    assert.equal((await request('state')).endpoints.length, 0)
+  },
+)
+cliTest(
+  'removing unrelated history preserves approvals, deleting their source invalidates descendants',
+  async (t) => {
+    const { original, run, edit, request, restart } = await withDraft(t)
+    const delta = await edit(revised)
+    const other = await run({ prompt: 'different task' })
+    await request('delete', { id: other.id })
+    await restart()
+    assert.equal((await run()).usage.calls, 0)
+    await request('delete', { id: original.id })
+    await restart()
+    await request('review-plan', { id: delta.id, text: delta.result }, 400)
+    assert.equal((await request('state')).receiptStore.count, 0)
+  },
+)
+cliTest(
+  'a throttled incremental review can resume after restart only with its verified parent receipt',
+  async (t) => {
+    const { original, request, finished, limitOnce, restart, calls } = await withDraft(t)
+    await limitOnce()
+    const delta = await finished(
+      await request('review-draft', { id: original.id, text: revised, expectedMode: 'delta', callBudget: 2 }),
+    )
+    assert(delta.resume.persistent)
+    const previous = await calls()
+    await restart()
+    const done = await finished(await request('resume', { id: delta.id }))
+    assert.equal(done.status, 'completed', done.error)
+    assert.deepEqual(await calls(), [...previous, 'gemini:audit'])
+    assert.equal(done.receipt.baseId, original.id)
+  },
+)
+
+cliTest(
+  'a seven day receipt survives the old 15-minute threshold, expires on time and never slides',
+  async (t) => {
+    const { original, stop, directory } = await withDraft(t)
+    await stop()
+    let clock = original.receipt.issuedAt + 16 * 60 * 1000
+    const options = {
+      directory,
+      endpoints: [],
+      now: () => clock,
+      taskPath: (id) => join(directory, id + '.json'),
+    }
+    const store = receiptStore(options)
+    try {
+      assert.equal(store.state().restored, 1)
+      assert.equal(store.find((e) => e.proof.id === original.receipt.id).text, original.result)
+      clock = original.receipt.expiresAt - 1
+      assert.equal(store.find(() => true).proof.expiresAt, original.receipt.expiresAt)
+      clock++
+      assert.equal(
+        store.find(() => true),
+        undefined,
+      )
+      assert.equal(store.state().count, 0)
+    } finally {
+      store.close()
+    }
+    const after = receiptStore({ ...options, endpoints: [] })
+    assert.equal(after.state().restored, 0)
+    after.close()
+  },
+)
+
+cliTest('copies in another data root cannot restore the CLI pair or authorize an approval', async (t) => {
+  const { original, root, directory, restart, request } = await withDraft(t)
+  const other = join(root, 'copied')
+  await cp(directory, other, { recursive: true })
+  const endpoints = []
+  const store = receiptStore({ directory: other, endpoints, taskPath: (id) => join(other, id + '.json') })
+  assert.equal(store.state().count, 0)
+  assert.deepEqual(endpoints, [])
+  store.close()
+  await restart()
+  assert.equal((await request('state?id=' + original.id)).task.canReviewDraft, true)
+})
+
+cliTest('a changed credential binding cannot resurrect a stored review after restart', async (t) => {
+  const { original, request, restart, directory } = await withDraft(t)
+  process.env.GEMINI_API_KEY = 'fixture-changed-credential'
+  await restart()
+  assert.equal((await request('state')).endpoints.length, 0)
+  delete process.env.GEMINI_API_KEY
+  await restart()
+  assert((await request('state')).task.receipt)
+  assert.equal((await request('state')).receiptStore.count, 0)
+  await request('review-plan', { id: original.id, text: original.result }, 400)
+  await assert.rejects(stat(join(directory, '.receipts', 'approvals.bin')), (e) => e.code === 'ENOENT')
+})

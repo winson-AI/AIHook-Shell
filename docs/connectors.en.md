@@ -105,6 +105,7 @@ API clients add the fields below to `/api/tasks`. For preflight requests, `autoR
   "preflight": true,
   "sharedCache": true,
   "reuseAudits": true,
+  "receiptDays": 7,
   "autoRules": true,
   "autoRepair": true,
   "rules": {
@@ -130,15 +131,42 @@ The desktop confirmation screen enables shared caching and receipt reuse by defa
 
 Select **Edit or review again** in Audit or Results. Preview runs locally. Cumulative changes are always compared against the last fully approved base. Eligibility requires one changed span on a single line. The longer side of the span must be at most 96 Unicode code points and at most 25% of the shorter draft. The line limit is 640 UTF-16 code units. Numbers, common negations, sensitive wording about permissions or payments, code, structure and lines containing prior citations can trigger full review. Text rules cannot detect every change in meaning. Select **Force full review** when facts, business logic or time-sensitive requirements change. An objection, inadequate context or missing evidence leaves the edited draft unapproved.
 
-The cache holds up to 16 entries per process for up to 15 minutes after full approval. Hits and edits cannot extend the deadline. Submitting the original input still returns the original draft. AIHook matches the task, parent, open issues, roles, connection IDs, review settings, rules, models and local weight digest. It checks metadata on common CLI configuration files and executables. It cannot detect every external account change. Disable receipt reuse after switching accounts or when fresh decisions are needed. Deleting a task, removing a connection or restarting clears active receipts. History and exports cannot restore permission to skip review. A zero-call hit still reads the local Ollama model inventory.
+#### Retention and automatic invalidation
 
-Existing checkpoint recovery remains available for ordinary tasks and full reviews. Incremental reviews require a valid base receipt. A restart or expiry stops that recovery instead of silently triggering two paid requests.
+Choose **Receipt lifetime** on the confirmation screen when shared caching is on. API clients set `receiptDays`. The cache retains up to 64 records and evicts the earliest insertion when full. Lifetime starts at the original full approval. Hits, restarts and local edits cannot extend it. The original request still returns its original draft.
+
+| receiptDays | Retention |
+| --- | --- |
+| `0` | Memory only, for up to 15 minutes or until the service exits |
+| `1`, `7`, `30` | Days in the current local data directory, default 7 |
+
+- **Recovery** — Restart with the same data directory. Valid receipts restore Codex and Gemini CLI aliases, IDs and model bindings. Startup performs no inference and restores no API connections or login credentials. View counts or clear the cache under **Settings → Local audit receipts**. Clearing preserves task history.
+- **Matching and invalidation** — The task, parent material, unresolved issues, roles, model choices, rules, lifetime and review settings must match. Checks cover the local weight digest, common CLI login and configuration file metadata, executable metadata, a local check of relevant environment values, review implementation version, source task and base draft files. Mismatches prevent reuse. Edits are classified against the full-review base. Deleting the source removes dependent approvals. Deleting unrelated tasks does not clear the entire cache. Removing a connection clears the cache.
+- **Local storage** — Reusable records live under `.receipts/` in the data directory. The workbench authenticates and encrypts records with AES-256-GCM, writes a temporary file and replaces the index atomically. A separate random key lives in the same private directory. Plain history JSON, an exported report or a copy in another data directory cannot authorize reuse by itself. Task history remains in plain text. Anyone with access to both the local key and data can still read them. Protect the entire directory.
+- **Limitations** — AIHook cannot detect every external account change or change in business facts. After switching accounts or for time-sensitive decisions, turn off reuse or force full review. Weight verification still needs the local Ollama inventory. Inventory reads do not count as inference. Ordinary tasks and full reviews retain checkpoint recovery. An interrupted incremental review can resume after restart only while its base receipt remains valid. Expiry never silently triggers full review.
 
 #### API
 
 - With `sharedCache` enabled on `/api/tasks`, `reuseAudits` defaults to true. Set it to `false` to reuse the draft with two fresh votes. Disable `sharedCache` to bypass cache reads and writes. Clients cannot supply receipts, votes or their own scope decision.
 - When `task.canReviewDraft` is true, POST `{"id":"approved-task-id","text":"complete proposed draft","force":false}` to `/api/review-plan`. Its `mode` is `reuse`, `delta`, `full` or `blocked`. The `calls` field gives the expected call count. Refresh the preview after edits.
 - Send the same ID and text with `expectedMode` and optional `force`, `callBudget` and `tokenBudget` to `/api/review-draft`. The server recomputes the plan and refuses scope changes. Inspect the new task's `reviewAction`, `receipt`, `requests` and `usage`. For a composite receipt, `votes` belong to the original review and `change.vote` covers only the edit.
+
+### v0.13.0 cold start, restart reuse and local edits
+
+The same Chinese handoff task used the same parent, two open issues, team assignments, two rounds and budgets. The comparison used local `gemma4:latest`, Codex `gpt-6.3-astra` and Gemini CLI. Gemini received `gemini-3.1-flash-lite` and logged `gemini-3.5-flash-lite` locally. Cold start means an empty workbench receipt store. Provider caches are independent.
+
+| Version and scenario | CLI + local calls | Input | Provider cache | Uncached input | Output | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| v0.12.0 cold | 3 + 1 | 12,069 | 0 | 12,069 | 2,956 | 15,025 |
+| v0.13.0 cold | 3 + 1 | 10,677 | 4,608 | 6,069 | 2,837 | 13,514 |
+| v0.12.0 after restart | 3 + 1 | 12,037 | 0 | 12,037 | 2,848 | 14,885 |
+| v0.13.0 after restart | 0 + 0 | 0 | 0 | 0 | 0 | 0 |
+| v0.12.0 local edit | 1 + 0 | 561 | 0 | 561 | 977 | 1,538 |
+| v0.13.0 local edit | 1 + 0 | 648 | 0 | 648 | 876 | 1,524 |
+
+- The new draft format assigns fixed fields to operations, scenarios and recipients. It binds the requested source, shortens drafting instructions and disables unnecessary tools for compact Codex text requests. Combined input across the two Codex turns fell from 10,119 to 8,788. Cold usage fell 10.06% and still needed one revision. Provider cache hits contributed to the 49.71% fall in uncached input. These results cannot isolate the effect of prompt changes or establish billing savings.
+- The previous cold and edit runs are archived measurements. The previous restart used the original release and saved task, reconnected both CLIs and submitted the same prompt. The new service exited and restarted with a new process ID and received a byte-identical request. Only one inventory read occurred. No CLI process or local inference was needed. The first test case was then clarified, and Gemini reviewed one line. The intent matched the older edit, but the underlying drafts differed. The same edit also needed zero calls after a second restart.
+- One of each scenario reduced total tokens from 31,448 to 15,038 (52.18%). New validation used 17 calls and 42,166 tokens. This includes 15,038 for the new comparison, 14,885 for the previous restart, 9,278 across six local trials and 2,965 for an earlier two-step draft stopped by local validation. Output includes reported reasoning tokens. Archived baselines are excluded from new spending.
 
 ### v0.12.0 cold start, identical draft and local edit
 

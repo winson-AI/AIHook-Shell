@@ -103,9 +103,21 @@ async function open(page, options = {}) {
       posts.push(route.request().postDataJSON())
       return route.fulfill({ json: { id: 'review-job' } })
     }
+    if (path === '/api/receipts/clear') {
+      posts.push({ clear: true })
+      task.canReviewDraft = false
+      return route.fulfill({ json: { ok: true } })
+    }
     if (path === '/api/state')
       return route.fulfill({
-        json: { task, endpoints, history: [task], session: { active: false }, skills: [] },
+        json: {
+          task,
+          endpoints,
+          history: [task],
+          session: { active: false },
+          skills: [],
+          receiptStore: { count: task.canReviewDraft ? 2 : 0, restored: task.canReviewDraft ? 2 : 0 },
+        },
       })
     return route.abort()
   })
@@ -212,4 +224,25 @@ test('a historical delta separates inherited coverage and the one reviewer', asy
   await expect(page.getByRole('button', { name: '修改或重新复核' })).toHaveCount(0)
   await page.locator('.receipt-box summary').click()
   await expect(page.locator('.receipt-box ins')).toContainText('release notes')
+})
+
+test('restored approvals are labeled and clearing them requires confirmation without deleting history', async ({
+  page,
+}) => {
+  const { posts } = await open(page, { restoredReceipt: true, receiptDays: 7 })
+  await expect(page.locator('.receipt-box')).toContainText('重启后复用凭证 · 0 次调用')
+  await expect(page.locator('.receipt-box')).toContainText('本机保存 · 最长 7 天')
+  await page.getByTitle('设置', { exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('已保存 2 份 · 本次启动恢复 2 份')
+  await click(dialog, '清除审计凭证')
+  await click(dialog, '取消')
+  expect(posts).toEqual([])
+  await click(dialog, '清除审计凭证')
+  await click(dialog, '确认清除')
+  await expect(dialog).toContainText('已保存 0 份')
+  expect(posts).toEqual([{ clear: true }])
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.receipt-box')).toContainText('凭证已失效')
+  await expect(page.getByTitle('打开任务历史')).toContainText('Release check')
 })

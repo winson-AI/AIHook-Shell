@@ -334,3 +334,33 @@ test('scanned models use local chat only, support image input and request struct
   tag = { ...found, remote_host: 'not-local' }
   await assert.rejects(discovery.invoke({ model: found.name }, options), /变更/)
 })
+
+test('local structured drafting uses a fixed property per named item and retains exact example counts', async () => {
+  const discovery = mock(async (path, signal, data) => {
+    if (path === 'tags') return { models: [found] }
+    const shape = data.format.properties
+    assert.equal(shape.operations.type, 'object')
+    assert.deepEqual(shape.operations.required, ['Submit', 'Resolve'])
+    assert.equal(shape.operations.additionalProperties, false)
+    assert.deepEqual(Object.keys(shape.operations.properties), ['Submit', 'Resolve'])
+    assert.equal(shape.cases.minItems, 2)
+    assert.equal(shape.cases.maxItems, 2)
+    return { done: true, message: { content: 'fixture' } }
+  })
+  const { shapeFor, assembleDraft } = await import('./acceptance.mjs')
+  const criteria = { operations: ['Submit', 'Resolve'], basis: 'source book', cases: 2, steps: true }
+  const binding = await discovery.preflightBinding(found.name)
+  await discovery.preflight(binding, { shape: shapeFor(criteria), system: 'Review', prompt: 'test' })
+  const reply = {
+    basis: 'source book',
+    principle: 'Use the authoritative record.',
+    operations: { Submit: 'Transfer data.', Resolve: 'Verify first.' },
+    cases: [
+      { steps: 'Check one.', expected: 'A' },
+      { steps: 'Check two.', expected: 'B' },
+    ],
+  }
+  assert.match(assembleDraft(reply, criteria, true), /Submit/)
+  assert.equal(assembleDraft({ ...reply, basis: 'other' }, criteria, true), '')
+  assert.equal(assembleDraft({ ...reply, operations: { Submit: 'again' } }, criteria, true), '')
+})

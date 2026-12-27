@@ -357,15 +357,34 @@ export function shapeFor(criteria) {
       criteria.cases,
       criteria.steps ? { steps: line, expected: line } : { content: line },
     )
+  // Disambiguate the source name from the prose that explains how to
+  // use it. A received source still has to match the user-provided text.
+  if (criteria.basis && !criteria.json && Object.keys(shape).length)
+    shape.basis = { type: 'string', enum: [criteria.basis] }
   return shape
 }
 
 export function assembleDraft(reply, criteria, english) {
   const blocks = []
   const body = reply?.principle ?? reply?.draft
+  if (criteria.basis && reply?.basis !== undefined) {
+    if (reply.basis !== criteria.basis) return ''
+    if (typeof body === 'string' && !body.includes(reply.basis))
+      blocks.push((english ? '**Source** · ' : '**依据**　') + reply.basis)
+  }
   if (typeof body === 'string' && body.trim()) blocks.push(body.trim())
   else return ''
   const value = (s) => typeof s === 'string' && /[\p{L}\p{N}]/u.test(s)
+  reply = { ...reply }
+  for (const [group, label, field] of [
+    ['operations', 'name', 'action'],
+    ['delivery', 'recipient', 'method'],
+    ['handling', 'topic', 'action'],
+  ]) {
+    const keyed = reply[group]
+    if (keyed && typeof keyed === 'object' && !Array.isArray(keyed))
+      reply[group] = Object.entries(keyed).map(([name, content]) => ({ [label]: name, [field]: content }))
+  }
   if (criteria.operations) {
     if (!Array.isArray(reply.operations) || reply.operations.length !== criteria.operations.length) return ''
     for (const op of criteria.operations) {

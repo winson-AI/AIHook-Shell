@@ -327,7 +327,13 @@ test('preflight replaces proposal routing, adjusts limits and explains exactly w
   await expect(dialog).toContainText('缓存命中时 2 次')
   await reuseAudits.click()
   await expect(cache).toHaveAttribute('aria-pressed', 'true')
-  await expect(cache).toContainText('15 分钟')
+  const lifetime = dialog.getByLabel('凭证保存时长')
+  await expect(lifetime).toHaveValue('7')
+  await expect(lifetime).toContainText('15 分钟')
+  await lifetime.selectOption('0')
+  await expect(dialog).toContainText('退出即清除')
+  await lifetime.selectOption('30')
+  await expect(dialog).toContainText('命中不续期')
   await expect(cache).toContainText('双审通过的最终稿（含成员修订稿）')
   await expect(local).toContainText('旧稿正文保留在工作台')
   await expect(calls).toHaveValue('7')
@@ -353,6 +359,7 @@ test('preflight replaces proposal routing, adjusts limits and explains exactly w
     preflight: true,
     sharedCache: true,
     reuseAudits: true,
+    receiptDays: 30,
     compactCli: true,
     tiered: false,
     autoRules: true,
@@ -381,7 +388,9 @@ test('local validation handles case, Unicode, contradictory phrases and integer 
   await button(dialog, 'Local preflight').click()
   await expect(dialog).toContainText('The old draft stays in the workspace')
   await expect(dialog).toContainText('including any revisions')
+  await expect(dialog.getByLabel('Receipt lifetime')).toHaveValue('7')
   await button(dialog, 'Shared context cache').click()
+  await expect(dialog.getByLabel('Receipt lifetime')).toHaveCount(0)
   await expect(button(dialog, 'Reuse audit receipts')).toHaveCount(0)
   await expect(dialog).not.toContainText('2 on a cache hit')
   await expect(dialog.getByLabel('Call limit')).toHaveValue('4')

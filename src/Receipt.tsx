@@ -28,6 +28,7 @@ export type Receipt = {
 
 const stamp = (n: number) => new Date(n).toLocaleString(locale())
 export function receiptTitle(task: Task) {
+  if (task.restoredReceipt) return tr('重启后复用凭证 · 0 次调用', 'Receipt reused after restart · 0 calls')
   if (task.reviewAction === 'reuse') return tr('已复用审计凭证 · 0 次调用', 'Audit receipt reused · 0 calls')
   if (task.reviewAction === 'delta') return tr('局部复核 · 1 份新意见', 'Incremental review · 1 new decision')
   return tr('双审凭证', 'Two-reviewer receipt')
@@ -107,6 +108,13 @@ export function ReceiptPanel({ task, edit }: { task: Task; edit?: () => void }) 
             `${r.change.vote.name} reviewed line ${r.change.line}. The original two approvals cover unchanged text.`,
           )}
         </p>
+      )}
+      {task.receiptDays !== undefined && (
+        <small>
+          {task.receiptDays
+            ? tr(`本机保存 · 最长 ${task.receiptDays} 天`, `Local retention · up to ${task.receiptDays} days`)
+            : tr('仅本次运行 · 15 分钟', 'Session only · 15 minutes')}
+        </small>
       )}
       {task.canReviewDraft && (
         <small>

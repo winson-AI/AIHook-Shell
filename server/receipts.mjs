@@ -9,6 +9,8 @@ import { modelsFor } from './routes.mjs'
 export const expired = '审计凭证已失效，请重新提交任务。'
 export const changed = '复核范围已变化，请重新预览。'
 export const ttl = 15 * 60 * 1000
+export const receiptDurations = [0, 1, 7, 30]
+export const receiptLifetime = (days) => (days ? days * 86400000 : ttl)
 export const digest = (text) => createHash('sha256').update(text).digest('hex')
 export const variantKey = (scope, text) => 'edit/' + scope + '/' + digest(text)
 
@@ -198,7 +200,7 @@ export function certify(task, base, plan) {
     sourceId: task.id,
     issuedAt: now,
     hash: digest(task.result),
-    expiresAt: now + ttl,
+    expiresAt: now + receiptLifetime(task.receiptDays),
   }
   if (plan?.mode === 'delta') {
     if (
@@ -331,6 +333,7 @@ export function entryFor(task, checkpoint, packet, proof, slot, base) {
     handoff,
     preflightModel,
     sharedCache,
+    receiptDays,
     autoRules,
     autoRepair,
     acceptance,
@@ -355,6 +358,7 @@ export function entryFor(task, checkpoint, packet, proof, slot, base) {
     handoff,
     preflightModel,
     sharedCache,
+    receiptDays,
     autoRules,
     autoRepair,
     acceptance,

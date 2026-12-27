@@ -146,6 +146,7 @@ function App() {
   const [amendment, setAmendment] = useState<string>()
   const [mcp, setMcp] = useState(false)
   const [pending, setPending] = useState(false)
+  const [confirmPurge, setConfirmPurge] = useState(false)
   const [warning, warn] = useState(''),
     [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -285,6 +286,7 @@ function App() {
   }, [view])
   const close = () => {
     setView(null)
+    setConfirmPurge(false)
     setMcp(false)
   }
   const openAccounts = (tools = false) => {
@@ -409,6 +411,7 @@ function App() {
             autoRepair: preflight.options.autoRepair,
             sharedCache: preflight.options.sharedCache,
             reuseAudits: preflight.options.sharedCache && preflight.options.reuseAudits,
+            receiptDays: preflight.options.sharedCache ? preflight.options.receiptDays : 0,
             rules: preflight.rules,
           }),
           ...budget.limits,
@@ -1040,10 +1043,53 @@ function App() {
               </p>
               <p className="muted">
                 {tr(
-                  '本地服务退出时清除会话连接和密钥。仅用 Codex 和 Gemini CLI 的纯文本任务，未附带技能或附件时可跨重启恢复。恢复时会自动还原原有 CLI 连接。任务、成果、技能和评论保存在本机，可从历史和工具库删除。演示不读取附件或执行技能。',
-                  'Session connections and keys are cleared when the service exits. Text-only Codex and Gemini CLI tasks without skills or attachments can resume across restarts. Recovery restores the original CLI connections. Tasks, results, skills and comments stay on this computer. Remove them in History or Library. Demos ignore attachments and skills.',
+                  '本地服务退出时清除临时连接和 API 密钥。已保存的有效凭证可恢复对应 CLI 名称和模型绑定。仅用 Codex 和 Gemini CLI 的纯文本任务，未附带技能或附件时可跨重启恢复。恢复时会自动还原原有 CLI 连接。任务、成果、技能和评论保存在本机，可从历史和工具库删除。演示不读取附件或执行技能。',
+                  'Temporary connections and keys are cleared on exit. Valid saved receipts restore CLI aliases and model bindings. Text-only Codex and Gemini CLI tasks without skills or attachments can resume across restarts. Recovery restores the original CLI connections. Tasks, results, skills and comments stay on this computer. Remove them in History or Library. Demos ignore attachments and skills.',
                 )}
               </p>
+              {data.receiptStore && (
+                <div className="receipt-box">
+                  <b>{tr('本机审计凭证', 'Local audit receipts')}</b>
+                  <p>
+                    {tr(
+                      `已保存 ${data.receiptStore.count} 份 · 本次启动恢复 ${data.receiptStore.restored} 份`,
+                      `${data.receiptStore.count} saved · ${data.receiptStore.restored} restored at startup`,
+                    )}
+                  </p>
+                  <p className="muted">
+                    {tr(
+                      '清除后将不再复用已保存或本次会话的凭证，未完成的局部复核也会失去依据。任务历史保留。',
+                      'Clearing removes saved and in-memory approvals. Pending change reviews will lose their base receipts. History stays available.',
+                    )}
+                  </p>
+                  <button
+                    className="soft"
+                    disabled={pending || running}
+                    onClick={async () => {
+                      if (!confirmPurge) {
+                        setConfirmPurge(true)
+                        return
+                      }
+                      setPending(true)
+                      await action(async () => {
+                        await api('receipts/clear', {})
+                        setConfirmPurge(false)
+                        await refresh()
+                      })
+                      setPending(false)
+                    }}
+                  >
+                    {confirmPurge
+                      ? tr('确认清除', 'Confirm clearing')
+                      : tr('清除审计凭证', 'Clear audit receipts')}
+                  </button>
+                  {confirmPurge && (
+                    <button className="link" onClick={() => setConfirmPurge(false)}>
+                      {tr('取消', 'Cancel')}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
           {view === 'resume' && (

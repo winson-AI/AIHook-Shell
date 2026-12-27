@@ -428,6 +428,26 @@ export function createDiscovery({ request = ollama, inspect = inspectCli, deskto
       throw Error('预审需要名称和摘要唯一的本机 Ollama 模型。')
     return { model, digest }
   }
+  // Each named field appears once by construction. Preserve anonymous
+  // lists (notably numbered examples) and accept legacy arrays on replay.
+  function compactShape(shape) {
+    const result = { ...shape }
+    for (const [group, label, field] of [
+      ['operations', 'name', 'action'],
+      ['delivery', 'recipient', 'method'],
+      ['handling', 'topic', 'action'],
+    ]) {
+      const names = shape[group]?.items?.properties?.[label]?.enum
+      if (!names?.length) continue
+      result[group] = {
+        type: 'object',
+        properties: Object.fromEntries(names.map((name) => [name, shape[group].items.properties[field]])),
+        required: names,
+        additionalProperties: false,
+      }
+    }
+    return result
+  }
   async function preflight(
     { model, digest },
     { system, prompt, signal, onUsage, checkIds = [], shape = {} },
@@ -436,7 +456,7 @@ export function createDiscovery({ request = ollama, inspect = inspectCli, deskto
     if (current.digest !== digest) throw Error('预审模型已变更，请重新开始任务。')
     signal?.throwIfAborted()
     const document = Object.keys(shape).length
-      ? { principle: { type: 'string' }, ...shape }
+      ? { ...(shape.basis && { basis: shape.basis }), principle: { type: 'string' }, ...compactShape(shape) }
       : { draft: { type: 'string' } }
     const fields = {
       ...document,

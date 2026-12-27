@@ -1,3 +1,4 @@
+import { receiptStore } from './receipt-store.mjs'
 import {
   certify,
   entryFor,
@@ -9,6 +10,7 @@ import {
   expired,
   changed,
   profileStamp,
+  receiptDurations,
 } from './receipts.mjs'
 import { inferRules } from './acceptance.mjs'
 import {
@@ -18,7 +20,6 @@ import {
   localId,
   localKey,
   prepare,
-  sharedContexts,
   validateRules,
 } from './preflight.mjs'
 import { checkpointFor, resumeInfo, restorePool, interrupted } from './recovery.mjs'
@@ -150,7 +151,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
   mkdirSync(directory, { recursive: true, mode: 0o700 })
   const skillsPath = join(directory, 'skills.json')
   const skills = existsSync(skillsPath) ? read(skillsPath) : []
-  const endpoints = [] // Credentials and account configurations are session-only.
+  const endpoints = [] // Only validated CLI aliases may be restored. Credentials are session-only.
   const taskPath = (id) => join(directory, id + '.json')
   const history = readdirSync(directory)
     .filter((f) => /^[a-f0-9-]{36}\.json$/.test(f))
@@ -173,7 +174,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
   // Pending requests may contain files or account-bound context. Keep live
   // continuations in this process only. Never deserialize them from history.
   const checkpoints = new Map()
-  const cache = sharedContexts()
+  const cache = receiptStore({ directory, endpoints, taskPath })
   async function discard(id) {
     const paused = checkpoints.get(id)
     if (!paused) return
@@ -433,7 +434,9 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       autoRules = preflight,
       autoRepair = false,
       reuseAudits = sharedCache,
+      receiptDays = sharedCache ? 7 : 0,
     } = data
+    check(receiptDurations.includes(receiptDays) && (sharedCache || receiptDays === 0), configError)
     check(typeof reuseAudits === 'boolean' && (!reuseAudits || sharedCache), configError)
     check(
       !['receipt', 'proof', 'reviewAction', 'editOf', 'cachedDraft', 'draft', 'submittedDraft'].some((k) =>
@@ -460,6 +463,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         preflightModel: model,
         sourceTaskId: previous?.id,
         sharedCache,
+        receiptDays,
         reuseAudits,
         autoRules,
         autoRepair,
@@ -568,7 +572,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
     const controller = new AbortController()
     const connections = pool.map((p) => endpoints.find((e) => e.name === p.name)?.id ?? p.id)
     const attempts = new Map()
-    let preflight, base, plan, slot, stamp
+    let preflight, base, plan, slot, stamp, approvedEntry
     const displayName = (id) => (id === localId ? 'Ollama' : lookup(pool, id).name)
     async function local(work) {
       try {
@@ -585,9 +589,11 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         // On restart, a completed local step does not need the Ollama
         // process to be running. Never rebind an interrupted call by alias.
         const saved = Object.hasOwn(checkpoint.done, localKey) || !!checkpoint.cachedDraft
-        const binding = saved
-          ? checkpoint.binding
-          : await local(() => discovery.preflightBinding(task.preflightModel, controller.signal))
+        const binding =
+          saved && !checkpoint.edit
+            ? checkpoint.binding
+            : await local(() => discovery.preflightBinding(task.preflightModel, controller.signal))
+        if (!saved || checkpoint.edit) cache.invalidateWeights(binding)
         controller.signal.throwIfAborted()
         check(
           binding?.model === task.preflightModel &&
@@ -614,6 +620,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
           if (plan.mode === 'reuse') {
             const approved = cache.find((e) => e.proof?.id === plan.receiptId && validEntry(e, packet.key))
             check(approved, expired)
+            task.restoredReceipt = cache.wasRestored(approved)
             return replayReceipt(task, approved)
           }
           const prior = cache.find((e) => e.scope === packet.key && e.text === edit.text)
@@ -622,7 +629,10 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         } else {
           const cached = !saved && task.sharedCache && !checkpoint.inflight[localKey] && cache.get(packet.key)
           if (cached && cached.stamp === stamp) {
-            if (task.reuseAudits && validEntry(cached, packet.key)) return replayReceipt(task, cached)
+            if (task.reuseAudits && validEntry(cached, packet.key)) {
+              task.restoredReceipt = cache.wasRestored(cached)
+              return replayReceipt(task, cached)
+            }
             task.cacheHit = true
             checkpoint.cachedDraft = { text: cached.text, author: cached.author }
           }
@@ -662,7 +672,8 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
                 if (checkpoints.size >= 4 || retryAt > Date.now() + checkpointTTL) throw new RateLimit()
                 const ready = Promise.withResolvers()
                 const info = {
-                  ...(checkpoint && plan?.mode !== 'delta' && { persistent: true }),
+                  ...(checkpoint &&
+                    (plan?.mode !== 'delta' || base?.recipe.receiptDays > 0) && { persistent: true }),
                   failed: names,
                   saved: task.requests.filter((r) => !r.failed).length,
                   retryAt,
@@ -789,8 +800,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
             task.pending = completed.pending
             task.receipt = proof
             task.reviewAction = plan?.mode ?? 'issued'
-            const entry = entryFor(completed, checkpoint, preflight, proof, slot, base)
-            cache.set(slot, entry)
+            approvedEntry = entryFor(completed, checkpoint, preflight, proof, slot, base)
           } else if (!plan || plan.mode === 'full') {
             const revoked = cache.get(slot)
             if (revoked) cache.revoke((e) => e.slot === slot || e.root.id === revoked.proof.id)
@@ -814,6 +824,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         for (const row of attempts.values()) delete row.inFlight
         Object.assign(lookup(history, id), head(task))
         persist(task)
+        if (approvedEntry && !storageError && !closing) cache.set(slot, approvedEntry)
         if (running?.id === id) running = undefined
       })
     running = { id, controller, promise }
@@ -855,7 +866,8 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         session: devices.state(),
         nearby: nearby.state(),
         runningId: running?.id,
-        storageError,
+        receiptStore: cache.state(),
+        storageError: storageError || cache.state().notice,
       }
     if (method === 'GET' && url.pathname === '/api/local') return discovery.state()
     check(method === 'POST', '仅支持 POST 请求')
@@ -881,12 +893,16 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         running.controller.abort()
         await running.promise
         return { ok: true }
+      case '/api/receipts/clear':
+        check(!running, '请先等待当前任务完成或停止')
+        cache.clear()
+        return { ok: true }
       case '/api/delete': {
         check(running?.id !== data.id, '请先停止任务')
         await discard(data.id)
         const item = lookup(history, data.id)
         unlinkSync(taskPath(item.id))
-        cache.clear()
+        cache.revoke((e) => [e.proof.sourceId, e.root.sourceId, e.recipe.sourceTaskId].includes(item.id))
         history.splice(history.indexOf(item), 1)
         if (latest.id === item.id) latest = history.length ? read(taskPath(history[0].id)) : null
         return { ok: true }
@@ -1026,7 +1042,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
     handle,
     async close() {
       closing = true
-      cache.clear()
+      cache.close()
       running?.controller.abort()
       await running?.promise
       await Promise.all([...checkpoints.keys()].map(discard))

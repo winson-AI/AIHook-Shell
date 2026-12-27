@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .aihook/
+.receipts/
 test-results/
 playwright-report/
 .DS_Store

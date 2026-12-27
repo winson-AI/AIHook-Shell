@@ -379,6 +379,7 @@ function breakdown({
   events,
   cacheHit,
   reviewAction,
+  restoredReceipt,
   sharedCache,
 }: Task) {
   if (!usage) return []
@@ -394,21 +395,23 @@ function breakdown({
     tokens(usage),
     ...(preflightModel
       ? [
-          reviewAction === 'reuse'
-            ? tr('已复用审计凭证 · 本次未请求模型', 'Audit receipt reused · No model requested')
-            : reviewAction === 'delta'
-              ? tr('增量复核 · 原双审覆盖未改内容', 'Change review · Prior votes cover unchanged text')
-              : reviewAction === 'full'
-                ? tr('修改稿完整双审', 'Full review of submitted draft')
-                : cacheHit
-                  ? tr('共享缓存命中 · 跳过本地拟稿', 'Shared cache hit · Local drafting skipped')
-                  : [
-                      tr('本地预审', 'Local preflight'),
-                      preflightModel,
-                      sharedCache
-                        ? tr('共享缓存已启用', 'Shared cache on')
-                        : tr('共享缓存已关闭', 'Shared cache off'),
-                    ].join(' · '),
+          restoredReceipt
+            ? tr('重启后复用凭证 · 无新请求', 'Restored receipt · No new requests')
+            : reviewAction === 'reuse'
+              ? tr('已复用审计凭证 · 本次未请求模型', 'Audit receipt reused · No model requested')
+              : reviewAction === 'delta'
+                ? tr('增量复核 · 原双审覆盖未改内容', 'Change review · Prior votes cover unchanged text')
+                : reviewAction === 'full'
+                  ? tr('修改稿完整双审', 'Full review of submitted draft')
+                  : cacheHit
+                    ? tr('共享缓存命中 · 跳过本地拟稿', 'Shared cache hit · Local drafting skipped')
+                    : [
+                        tr('本地预审', 'Local preflight'),
+                        preflightModel,
+                        sharedCache
+                          ? tr('共享缓存已启用', 'Shared cache on')
+                          : tr('共享缓存已关闭', 'Shared cache off'),
+                      ].join(' · '),
           subtotals(requests.filter(isLocal), tr('本地 Ollama', 'Local Ollama')),
           subtotals(
             requests.filter((row) => !isLocal(row)),

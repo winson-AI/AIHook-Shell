@@ -94,8 +94,8 @@ export function ResumeConfirmation({
       {task.reviewAction === 'delta' ? (
         <p className="warn">
           {tr(
-            '增量复核只能在原凭证有效期内继续。重启工作台或移除连接后，需重新提交。',
-            'Resume this change review before the original receipt expires. Restarting or removing a connection requires resubmission.',
+            '增量复核需要有效的原凭证。已保存的凭证可在重启后恢复，临时凭证在退出时失效。',
+            'The base receipt must remain valid. Saved receipts survive restarts. Session-only receipts expire on exit.',
           )}
         </p>
       ) : persistent || restarted ? (

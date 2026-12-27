@@ -414,6 +414,11 @@ cliTest(
           assert.deepEqual(args.slice(0, 3), ['-a', 'never', 'exec'])
           for (const flag of [
             'skills.include_instructions=false',
+            'incremental_tools',
+            'code_mode_host',
+            'unified_exec',
+            'image_generation',
+            'sleep_tool',
             'skills.max_context_tokens=1',
             'project_doc_max_bytes=0',
             'approval_policy="never"',

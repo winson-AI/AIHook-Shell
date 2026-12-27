@@ -29,6 +29,7 @@ export type Endpoint = {
   model: string
   url: string
   hasKey?: boolean
+  restored?: boolean
 }
 export type Skill = { id: string; name: string; text: string }
 export type Tool = { name: string; description: string; inputSchema: unknown }
@@ -141,6 +142,8 @@ export type Task = RecordHead & {
   editOf?: string
   reviewAction?: 'reuse' | 'issued' | 'delta' | 'full'
   reuseAudits?: boolean
+  receiptDays?: number
+  restoredReceipt?: boolean
   receipt?: import('./Receipt').Receipt
   recheckOf?: string
   amended?: boolean
@@ -171,6 +174,7 @@ export type Snapshot = {
   history: RecordHead[]
   task: Task | null
   runningId?: string
+  receiptStore?: { count: number; restored: number; notice?: string }
   storageError?: string
 }
 export const stageNames = (): Record<Stage, string> => ({
