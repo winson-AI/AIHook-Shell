@@ -1,6 +1,6 @@
 # AIHook Shell · 通用多智能体协作工作台
 
-[English](README.en.md) · **[下载 v0.18.0 · GitHub Release](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.18.0)** · [安装说明](#下载与安装) · [切换语言](#切换语言)
+[English](README.en.md) · **[下载 v0.18.0 · GitHub Release](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.18.0)** · [工作流程](#工作流程) · [安装说明](#下载与安装) · [切换语言](#切换语言)
 
 让 **2 到 6 个智能体** 共同完成一项任务。不同服务商、不同账号的智能体可以和本地模型一起提案、讨论和修订。每位成员都有独立审计员，最终方案和审计记录均可导出。
 
@@ -11,6 +11,14 @@
 https://github.com/user-attachments/assets/40b6d4c6-1f78-44b3-b9c6-60689da8b923
 
 [下载 1080p 原片](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4) · [下载英文字幕](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.en.srt) · [下载中文字幕](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.zh-CN.srt) · [章节导览](video/README.md)
+
+## 工作流程
+
+[![输入、协作过程与输出。2 至 6 位智能体协作，审计员交叉复核同一稿件。工程模式下，本地 Qwen4 拟稿并预审 Codex 补丁，编译和测试通过后按需由 Gemini 复核。已解决的审计意见可供下一次任务参考。](docs/workflow.svg)](docs/workflow.svg)
+
+**团队协作**需要所有审计员通过同一份合稿。下次拟稿时，可以选用已解决的审计意见和修订经验。新稿仍须独立审核。
+
+**工程协作**由本地 Qwen4 拟稿、预审和按需纠错，减少云端返工。你确认补丁后，工作台在独立副本中编译和测试。修改多个生产文件、本地预审提出异议或你指定强制复核时，还需 Gemini 交叉审计。[工程配置与用量实测](docs/connectors.md)
 
 ## 下载与安装
 

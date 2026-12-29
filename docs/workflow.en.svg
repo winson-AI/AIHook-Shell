@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="730" viewBox="0 0 1120 730" role="img" aria-labelledby="title desc" xml:lang="en">
+<title id="title">AIHook Shell workflow</title>
+<desc id="desc">Teams cross-review a shared draft. Local Qwen4 plans and checks Codex edits. Required tests precede optional Gemini review. Selected lessons guide future work.</desc>
+<rect width="1120" height="730" rx="24" fill="#0c1323"/>
+<g transform="translate(38 23)">
+<defs><linearGradient id="a" x2=".7" y2="1"><stop stop-color="#84ffff"/><stop offset=".5" stop-color="#979aff"/><stop offset="1" stop-color="#e18eff"/></linearGradient>
+<linearGradient id="b" x2=".85" y2=".8"><stop stop-color="#60faff"/><stop offset=".53" stop-color="#7772ff"/><stop offset="1" stop-color="#ed78ff"/></linearGradient>
+<path id="p" d="M22 22 12 12 12 6 18 4 30 17Z"/></defs>
+<g fill="url(#b)"><path fill-rule="evenodd" d="M22 0 31 8 38 6 38 15 44 22 36 30 38 38 29 38 22 44 14 36 6 38 6 29 0 22 8 14 6 6 15 6ZM22 13 13 22 22 31 31 22Z"/></g>
+<g fill="url(#a)"><path d="m22 0 9 8-9 5-8 9 2-16ZM44 22l-8 8-5-8-9-9 16 2ZM22 44l-8-8 8-5 9-9-2 16ZM0 22l8-8 5 8 9 9-16-2Z"/></g>
+</g>
+<g font-family="Arial, Helvetica, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="middle">
+<text x="97" y="56" font-size="30" font-weight="700" fill="#f6f8ff" text-anchor="start">AIHook Shell workflow</text>
+<circle cx="702" cy="46" r="5" fill="#68f0cb"/>
+<text x="716" y="52" font-size="18" font-weight="600" fill="#68f0cb" text-anchor="start">Local model</text>
+<circle cx="852" cy="46" r="5" fill="#8ddcff"/>
+<text x="866" y="52" font-size="18" font-weight="600" fill="#8ddcff" text-anchor="start">Cloud model</text>
+<circle cx="1008" cy="46" r="5" fill="#ffcf84"/>
+<text x="1022" y="52" font-size="18" font-weight="600" fill="#ffcf84" text-anchor="start">Checks</text>
+<path d="M38 86H1082" fill="none" stroke="#25334a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="139" y="126" font-size="23" font-weight="700" fill="#f6f8ff" text-anchor="middle">01   Input</text>
+<text x="560" y="126" font-size="23" font-weight="700" fill="#f6f8ff" text-anchor="middle">02   Collaboration</text>
+<text x="981" y="126" font-size="23" font-weight="700" fill="#f6f8ff" text-anchor="middle">03   Output</text>
+<rect x="42" y="148" width="194" height="193" rx="16" fill="#141f34" stroke="#30425e" stroke-width="1.4"/>
+<rect x="884" y="148" width="194" height="193" rx="16" fill="#141f34" stroke="#30425e" stroke-width="1.4"/>
+<rect x="269" y="148" width="582" height="193" rx="16" fill="#131e31" stroke="#344662" stroke-width="1.4"/>
+<path d="M240 240H265m-7 -6 7 6 -7 6" fill="none" stroke="#c0cee2" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M855 240H880m-7 -6 7 6 -7 6" fill="none" stroke="#c0cee2" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="42" y="365" width="194" height="236" rx="16" fill="#141f34" stroke="#30425e" stroke-width="1.4"/>
+<rect x="884" y="365" width="194" height="236" rx="16" fill="#141f34" stroke="#30425e" stroke-width="1.4"/>
+<rect x="269" y="365" width="582" height="236" rx="16" fill="#131e31" stroke="#344662" stroke-width="1.4"/>
+<path d="M240 459H265m-7 -6 7 6 -7 6" fill="none" stroke="#c0cee2" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M855 554H880m-7 -6 7 6 -7 6" fill="none" stroke="#c0cee2" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="139" y="192" font-size="22" font-weight="700" fill="#c2abff" text-anchor="middle">Team brief</text>
+<path d="M74 211h130" fill="none" stroke="#334561" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="139" y="247" font-size="19" font-weight="400" fill="#c0cee2" text-anchor="middle">Goal &amp; context</text>
+<text x="139" y="279" font-size="19" font-weight="400" fill="#c0cee2" text-anchor="middle">Agent roles</text>
+<text x="139" y="311" font-size="19" font-weight="400" fill="#c0cee2" text-anchor="middle">Budget &amp; rounds</text>
+<text x="981" y="192" font-size="22" font-weight="700" fill="#c2abff" text-anchor="middle">Approved plan</text>
+<path d="M916 211h130" fill="none" stroke="#334561" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="981" y="247" font-size="19" font-weight="400" fill="#c0cee2" text-anchor="middle">Final draft</text>
+<text x="981" y="279" font-size="19" font-weight="400" fill="#c0cee2" text-anchor="middle">Review evidence</text>
+<text x="981" y="311" font-size="19" font-weight="400" fill="#c0cee2" text-anchor="middle">Token usage</text>
+<text x="139" y="414" font-size="22" font-weight="700" fill="#68f0cb" text-anchor="middle">Code task</text>
+<path d="M74 433h130" fill="none" stroke="#334561" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="139" y="469" font-size="19" font-weight="400" fill="#c0cee2" text-anchor="middle">Requested change</text>
+<text x="139" y="501" font-size="19" font-weight="400" fill="#c0cee2" text-anchor="middle">Selected source</text>
+<text x="139" y="533" font-size="19" font-weight="400" fill="#c0cee2" text-anchor="middle">Test assertions</text>
+<text x="139" y="565" font-size="19" font-weight="400" fill="#c0cee2" text-anchor="middle">Interface contracts</text>
+<text x="981" y="414" font-size="22" font-weight="700" fill="#68f0cb" text-anchor="middle">Check results</text>
+<path d="M916 433h130" fill="none" stroke="#334561" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="981" y="469" font-size="19" font-weight="400" fill="#c0cee2" text-anchor="middle">Project copy</text>
+<text x="981" y="501" font-size="19" font-weight="400" fill="#c0cee2" text-anchor="middle">Code patch</text>
+<text x="981" y="533" font-size="19" font-weight="400" fill="#c0cee2" text-anchor="middle">Build &amp; test results</text>
+<text x="981" y="565" font-size="19" font-weight="400" fill="#c0cee2" text-anchor="middle">Local / cloud usage</text>
+<text x="560" y="182" font-size="22" font-weight="700" fill="#c2abff" text-anchor="middle">Multi-agent team  ·  2 to 6 members</text>
+<rect x="295" y="201" width="160" height="78" rx="11" fill="#1f2e47" stroke="none" stroke-width="1.4"/>
+<text x="375" y="232" font-size="20" font-weight="700" fill="#f6f8ff" text-anchor="middle">Propose</text>
+<text x="375" y="260" font-size="17" font-weight="400" fill="#f6f8ff" text-anchor="middle">Separate drafts</text>
+<rect x="480" y="201" width="160" height="78" rx="11" fill="#1f2e47" stroke="none" stroke-width="1.4"/>
+<text x="560" y="232" font-size="20" font-weight="700" fill="#f6f8ff" text-anchor="middle">Synthesize</text>
+<text x="560" y="260" font-size="17" font-weight="400" fill="#f6f8ff" text-anchor="middle">One shared draft</text>
+<rect x="665" y="201" width="160" height="78" rx="11" fill="#342c2a" stroke="none" stroke-width="1.4"/>
+<text x="745" y="232" font-size="20" font-weight="700" fill="#ffcf84" text-anchor="middle">Cross-review</text>
+<text x="745" y="260" font-size="17" font-weight="400" fill="#f6f8ff" text-anchor="middle">Check one draft</text>
+<path d="M458 240H477m-7 -6 7 6 -7 6" fill="none" stroke="#c0cee2" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M643 240H662m-7 -6 7 6 -7 6" fill="none" stroke="#c0cee2" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M745 280V301Q745 317 729 317H576Q560 317 560 301V286m-6 7 6 -7 6 7" fill="none" stroke="#ffcf84" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="414" y="320" font-size="18" font-weight="600" fill="#c0cee2" text-anchor="middle">All must approve</text>
+<rect x="585" y="300" width="135" height="30" rx="4" fill="#131e31" stroke="none" stroke-width="1.4"/>
+<text x="652" y="322" font-size="18" font-weight="600" fill="#ffcf84" text-anchor="middle">Revise</text>
+<text x="560" y="401" font-size="21" font-weight="700" fill="#68f0cb" text-anchor="middle">Engineering  ·  Local checks help cut cloud costs</text>
+<rect x="295" y="420" width="160" height="78" rx="11" fill="#133635" stroke="none" stroke-width="1.4"/>
+<text x="375" y="451" font-size="20" font-weight="700" fill="#68f0cb" text-anchor="middle">Qwen4</text>
+<text x="375" y="479" font-size="17" font-weight="400" fill="#f6f8ff" text-anchor="middle">Draft locally</text>
+<rect x="480" y="420" width="160" height="78" rx="11" fill="#183451" stroke="none" stroke-width="1.4"/>
+<text x="560" y="451" font-size="20" font-weight="700" fill="#8ddcff" text-anchor="middle">Codex</text>
+<text x="560" y="479" font-size="17" font-weight="400" fill="#f6f8ff" text-anchor="middle">Write patch</text>
+<rect x="665" y="420" width="160" height="78" rx="11" fill="#133635" stroke="none" stroke-width="1.4"/>
+<text x="745" y="451" font-size="20" font-weight="700" fill="#68f0cb" text-anchor="middle">Qwen4</text>
+<text x="745" y="479" font-size="17" font-weight="400" fill="#f6f8ff" text-anchor="middle">Check &amp; repair</text>
+<path d="M458 459H477m-7 -6 7 6 -7 6" fill="none" stroke="#c0cee2" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M643 459H662m-7 -6 7 6 -7 6" fill="none" stroke="#c0cee2" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M745 499V516H311Q297 516 297 530V539m-6 -7 6 7 6 -7" fill="none" stroke="#68f0cb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="354" y="560" font-size="18" font-weight="600" fill="#f6f8ff" text-anchor="middle">Approve</text>
+<path d="M405 554H429m-7 -6 7 6 -7 6" fill="none" stroke="#c0cee2" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="529" y="560" font-size="19" font-weight="700" fill="#ffcf84" text-anchor="middle">Build &amp; test</text>
+<path d="M622 554H646m-7 -6 7 6 -7 6" fill="none" stroke="#c0cee2" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="742" y="560" font-size="18" font-weight="700" fill="#8ddcff" text-anchor="middle">Gemini if needed</text>
+<text x="560" y="587" font-size="17" font-weight="400" fill="#ffcf84" text-anchor="middle">A failed required check blocks delivery</text>
+<path d="M1079 240H1097V645Q1097 665 1077 665H1040" fill="none" stroke="#c2abff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M80 665H43Q23 665 23 645V240H36m-7 -6 7 6 -7 6" fill="none" stroke="#c2abff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="70" y="629" width="980" height="74" rx="18" fill="#221e3d" stroke="#574786" stroke-width="1.4"/>
+<text x="560" y="659" font-size="21" font-weight="700" fill="#c2abff" text-anchor="middle">Learning loop  ·  Guide the next team task</text>
+<text x="560" y="687" font-size="18" font-weight="400" fill="#f6f8ff" text-anchor="middle">Select resolved feedback and lessons for the next draft. Review each new draft independently.</text>
+</g>
+</svg>

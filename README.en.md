@@ -1,6 +1,6 @@
 # AIHook Shell · A general-purpose workbench for AI agents
 
-[简体中文](README.md) · **[Download v0.18.0 on GitHub Releases](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.18.0)** · [Installation](#download-and-install) · [Choose a language](#choose-a-language)
+[简体中文](README.md) · **[Download v0.18.0 on GitHub Releases](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.18.0)** · [Workflow](#how-aihook-shell-works) · [Installation](#download-and-install) · [Choose a language](#choose-a-language)
 
 Give **two to six agents** the same task. Combine local models with agents from different providers and accounts. Each agent gets its own reviewer. Compare proposals, follow revisions and export the final plan with its review history.
 
@@ -13,6 +13,14 @@ https://github.com/user-attachments/assets/ef8fe38a-5a9c-4bd9-b8c1-151d3a7fa395
 [Download the 1080p MP4](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.mp4) · [Download English subtitles](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.en.srt) · [Chinese subtitles](https://github.com/winson-AI/AIHook-Shell/raw/refs/heads/main/video/AIHook-Shell.zh-CN.srt) · [Chapters](video/README.en.md)
 
 The 1080p download includes a selectable English subtitle track.
+
+## How AIHook Shell works
+
+[![Input, collaboration and output. Two to six agents cross-review one draft. In engineering mode, local Qwen4 plans and checks Codex edits before required tests and optional Gemini review. Resolved feedback can guide the next task.](docs/workflow.en.svg)](docs/workflow.en.svg)
+
+**Team tasks** require every reviewer to approve the same draft. For a new task, you can select lessons from resolved reviews to guide drafting. Prior votes stay with the original draft.
+
+**Engineering tasks** use local Qwen4 to catch issues before another paid call. After you approve the patch, AIHook builds and tests a separate copy. Gemini reviews it if multiple production files changed, Qwen4 requests changes or you require a cross-review. [Engineering setup and measured usage](docs/connectors.en.md)
 
 ## Download and install
 
