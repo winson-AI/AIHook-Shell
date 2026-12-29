@@ -701,7 +701,7 @@ test('revision lessons require explicit preview and selection, then submit only 
   const posts = await workspace(page, {}, {}, 'small', [historical])
   const dialog = await confirm(page)
   await button(dialog, '本地预审').click()
-  await button(dialog, '查找同题记录').click()
+  await button(dialog, '查找修订经验').click()
   await expect(dialog).toContainText(historical.findings[0])
   await dialog.getByText('查看修正片段').click()
   await expect(dialog.getByText(historical.correction)).toBeVisible()
@@ -717,14 +717,16 @@ test('revision lessons require explicit preview and selection, then submit only 
 test('switching the source invalidates a selected lesson before sending, including on narrow English screens', async ({
   page,
 }) => {
-  const posts = await workspace(page, {}, {}, 'small', [historical])
+  const posts = await workspace(page, {}, {}, 'small', [{ ...historical, transfer: true }])
   await page.locator('.language-quick select').selectOption('en')
   await page.setViewportSize({ width: 360, height: 740 })
   await page.getByLabel('Task prompt').fill('Verify status')
   await button(page, 'Send task').click()
   const dialog = page.getByRole('dialog')
   await button(dialog, 'Local preflight').click()
-  await button(dialog, 'Find matching tasks').click()
+  await button(dialog, 'Find revision lessons').click()
+  await expect(dialog).toContainText('Cross-task · Generic checks only')
+  await expect(dialog).not.toContainText(historical.correction)
   await button(dialog, 'Use for draft').click()
   await expect(button(dialog, 'Selected')).toHaveAttribute('aria-pressed', 'true')
   expect(

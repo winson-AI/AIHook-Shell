@@ -164,3 +164,67 @@ export function revisionLesson(source, task) {
   }
   return { ...lesson, fingerprint: hash(JSON.stringify([lesson, receipt.hash, receipt.id])) }
 }
+
+// Transfer only catalog entries. No free text from another task may enter
+// the new draft, even when an authenticated old review contains commands.
+const patterns = [
+  [
+    'empty',
+    /空(?:清单|列表|结果|状态)|(?:列表|结果|清单)为空|无结果|零条|没有匹配|\b(?:empty (?:list|state|results?)|no results|zero matches)\b/i,
+    '明确零条结果时的操作与可见提示，区分空结果和读取失败。',
+    'Specify the action and visible feedback for zero results. Distinguish an empty result from a failed read.',
+  ],
+  [
+    'retry',
+    /重试|超时|\b(?:retry|retries|timeout|timed out)\b/i,
+    '逐项核对失败条件、提示和允许的恢复操作。',
+    'Check each failure condition, message and permitted recovery action.',
+  ],
+  [
+    'duplicate',
+    /去重|重复提交|幂等|\b(?:duplicate|deduplication|idempotency)\b/i,
+    '核对重复输入的判定依据和再次提交后的结果。',
+    'Check how duplicates are identified and what happens on resubmission.',
+  ],
+  [
+    'units',
+    /单位|舍入|四舍五入|\b(?:units|rounding|decimal places)\b/i,
+    '核对单位、换算和要求的舍入精度。',
+    'Check units, conversions and requested rounding precision.',
+  ],
+  [
+    'proof',
+    /复核依据|验收证据|审核凭证|\b(?:approval evidence|proof of approval)\b/i,
+    '核对状态变化所需的依据及缺失时的处理。',
+    'Check the evidence required for a state change and what happens when it is absent.',
+  ],
+]
+export function transferLesson(source, task) {
+  if (!source || source.prompt === task.prompt) return
+  const prior = revisionLesson(source, source)
+  if (!prior) return
+  const defects = prior.findings
+    .flatMap((line) => line.split(/[。！？；;.!?\n]/))
+    .filter((s) =>
+      /缺|未|漏|错误|违反|遗漏|不符|\b(?:missing|missed|omitted|incorrect|wrong|lacks?|fails?|does not|no)\b/i.test(
+        s,
+      ),
+    )
+  const relevant = patterns.filter(
+    ([, pattern]) => pattern.test(task.prompt) && defects.some((d) => pattern.test(d)),
+  )
+  if (!relevant.length) return
+  const english = task.language === 'en'
+  const lesson = {
+    id: source.id,
+    time: source.createdAt,
+    transfer: true,
+    codes: relevant.map((x) => x[0]),
+    findings: relevant.map((x) => x[english ? 3 : 2]),
+    correction: english ? 'Apply only where requested in this task.' : '仅核对本题要求的内容。',
+  }
+  return {
+    ...lesson,
+    fingerprint: hash(JSON.stringify([lesson, prior.fingerprint, task.prompt, task.rules, task.acceptance])),
+  }
+}

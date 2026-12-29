@@ -1,4 +1,4 @@
-import { revisionLesson } from './lessons.mjs'
+import { revisionLesson, transferLesson } from './lessons.mjs'
 import { receiptStore } from './receipt-store.mjs'
 import {
   certify,
@@ -315,7 +315,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       if (!history.some((item) => item.id === id && item.status === 'completed' && item.mode === 'live'))
         return
       const record = read(taskPath(id))
-      if (record.id === id) return revisionLesson(record, task)
+      if (record.id === id) return revisionLesson(record, task) ?? transferLesson(record, task)
     } catch {
       /* A stale history entry cannot authorize adding material. */
     }
@@ -490,10 +490,16 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
       if (preview) {
         const matches = []
         for (const h of history
-          .filter((item) => item.title === title && item.status === 'completed' && item.mode === 'live')
+          .filter((item) => item.status === 'completed' && item.mode === 'live')
+          .sort((a, b) => Number(b.title === title) - Number(a.title === title))
           .slice(0, 64)) {
           const candidate = lessonFor(h.id, task)
-          if (candidate) matches.push(candidate)
+          if (
+            candidate &&
+            (!candidate.transfer ||
+              !matches.some((m) => m.transfer && m.codes.join() === candidate.codes.join()))
+          )
+            matches.push(candidate)
           if (matches.length === 3) break
         }
         return { matches }

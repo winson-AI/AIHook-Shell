@@ -151,9 +151,41 @@ Choose **Receipt lifetime** on the confirmation screen when shared caching is on
 - When `task.canReviewDraft` is true, POST `{"id":"approved-task-id","text":"complete proposed draft","force":false}` to `/api/review-plan`. Its `mode` is `reuse`, `delta`, `full` or `blocked`. The `calls` field gives the expected call count. Refresh the preview after edits.
 - Send the same ID and text with `expectedMode` and optional `force`, `callBudget` and `tokenBudget` to `/api/review-draft`. The server recomputes the plan and refuses scope changes. Inspect the new task's `reviewAction`, `receipt`, `requests` and `usage`. For a composite receipt, `votes` belong to the original review and `change.vote` covers only the edit.
 
+### v0.15.0 Fresh tasks and cross-task checks
+
+**Both reviewers passed all three new tasks on the first draft**, averaging 5,717 tokens. Each ran once in its own empty workspace with one local draft, one Codex review and one Gemini CLI review. Totals include local inference and 2,304 cached input tokens reported by Codex on each run.
+
+| Task / 任务 | CLI | Local / 本地 | Input / 输入 | Output / 输出 | Total / 总计 | Pass / 首轮通过 |
+|---|---:|---:|---:|---:|---:|---:|
+| A · Search tests / 搜索验收 | 2 | 1 | 4,504 | 1,354 | 5,858 | 2/2 |
+| B · Inventory math / 图书分配 | 2 | 1 | 4,024 | 1,456 | 5,480 | 2/2 |
+| C · English notice / 英文维护公告 | 2 | 1 | 4,032 | 1,780 | 5,812 | 2/2 |
+| X · A + cross-task check / A 加跨任务检查点 | 2 | 1 | 4,551 | 1,453 | 6,004 | 2/2 |
+
+Control X used only a generic empty-result check from an unrelated CLI handoff task. It used 146 more tokens than A with the same votes. This small sample shows no savings or pass-rate improvement from transfer.
+
+Search reads up to 64 completed live records, prioritizing matching titles. It returns up to three suggestions. Only resolved rejections followed by two evidenced approvals qualify. Same-task guidance retains its strict matching rules. For other prompts a fixed bilingual catalog checks for shared topics in the current prompt and a recorded defect. It covers empty results, retry, duplicates, units and approval evidence. Keywords can misclassify context. Check the preview before selection. Only the selected generic guidance reaches local drafting. No old text or votes are sent to reviewers through this feature.
+
+A–C used independent server processes, no parent, no lessons and empty receipt stores. X repeated A in another workspace with only the unrelated source record. Local model weights and provider caches could be warm. Each run used `gemma4:latest`, `gpt-6.3-astra` and `gemini-3.1-flash-lite`, one round, automatic rules, no repair and budgets of 3 calls and 10,000 tokens. Admission uses estimates and cannot cap hidden CLI overhead. Counts below come from provider counters and process/HTTP traces. No estimated calls. The previous 8,477-token run used a different task with same-task history and is not a baseline.
+
+A covered the empty search response and timeout. B gave 112 books and 28 per class. C contained 257 Unicode characters. Each passed both reviews. These are short text tasks, with no repository execution or device testing.
+
+| ID | Ollama (in/out) | Codex (in/out) | Gemini (in/out) |
+|---|---:|---:|---:|
+| A | 200 / 219 | 3602 / 60 | 702 / 1075 |
+| B | 149 / 63 | 3367 / 87 | 508 / 1306 |
+| C | 158 / 75 | 3357 / 43 | 517 / 1662 |
+| X | 234 / 225 | 3612 / 99 | 705 / 1129 |
+
+**A**　设计商品搜索页的验收测试。请求成功但商品列表为空时界面显示“暂无匹配商品”并提供清除筛选操作；网络超时时显示“加载失败”并提供重试。请给出恰好两条测试用例，各有步骤和预期，分别覆盖上述情形。仅给测试方案，不要声称已执行。
+
+**B**　一批图书共 120 本，其中 8 本破损报废，余下的书平均分给 4 个班。请写出可分配总数、每班所得和两步算式。用简短中文回答，不补充采购建议。
+
+**C**　Write a short English service notice for a photo app. Photo uploads will pause on Saturday from 02:00 to 02:30 UTC for maintenance. Viewing existing photos stays available. Ask users to retry uploads afterward. Use at most 300 characters. Return only the notice.
+
 ### v0.14.0 Revision lessons and first-pass review
 
-Enable **Local preflight**, select the same parent and handoff mode if applicable, then click **Find matching tasks**. Inspect the rejection and correction. Only **Use for draft** selects the material. Preview uses no inference. Tasks without a match can proceed normally.
+Enable **Local preflight**, select the same parent and handoff mode if applicable, then click **Find revision lessons**. Inspect the rejection and correction. Only **Use for draft** selects the material. Preview uses no inference. Tasks without a match can proceed normally.
 
 - **Eligibility** — The workbench looks through the latest 64 completed live records with the same title and returns up to three matches. The prompt, language, parent, issues, roles, reviewer names, discussion mode and validation settings must match. It requires local drafting, a substantive rejection, two independent approvals of the same revision and acknowledgment of the original defect. Replays, review-only runs, unapproved tasks and tasks with attachments are excluded.
 - **Scope** — Up to two findings of 150 characters each and one corrected passage of up to 270 characters and 60% of the approved answer are eligible. A recognizable review precondition may supply one related step. Only the local model receives these notes as extra input. Reviewers still see the new draft, which may retain corrected wording, and the complete relevant issue list. The old votes, full transcript and complete set of examples stay out of the draft request.

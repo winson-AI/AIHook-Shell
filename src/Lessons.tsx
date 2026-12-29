@@ -7,6 +7,7 @@ import { diagnostic } from './diagnostics'
 export type Lesson = {
   id: string
   time: number
+  transfer?: boolean
   fingerprint: string
   findings: string[]
   correction: string
@@ -48,13 +49,13 @@ export function Lessons({
           {tr('历史修订经验', 'Revision lessons')}
         </b>
         <button className="link" onClick={find} disabled={busy || disabled}>
-          {busy ? tr('查找中…', 'Searching…') : tr('查找同题记录', 'Find matching tasks')}
+          {busy ? tr('查找中…', 'Searching…') : tr('查找修订经验', 'Find revision lessons')}
         </button>
       </div>
       <p>
         {tr(
-          '只查本机，不调用模型。选择后，本机拟稿会参考退回意见和修正片段。不会沿用旧票。',
-          'Search this computer without calling a model. Select feedback and corrections to guide local drafting. This does not transfer prior votes.',
+          '只查本机，选中后用于拟稿。同题可参考修订片段，跨任务只用通用检查点。两位审计员重新投票。',
+          'Search locally and select guidance for drafting. Exact matches can supply corrections. Other tasks supply only generic checks. Both reviewers vote again.',
         )}
       </p>
       {error && (
@@ -65,8 +66,8 @@ export function Lessons({
       {items?.length === 0 && (
         <p role="status">
           {tr(
-            '没有匹配记录。请核对任务原文、上游任务和团队设置。',
-            'No matches. Check the exact prompt, parent task and team.',
+            '未找到适用的修订经验，可以直接拟稿。',
+            'No applicable lessons. You can draft without history.',
           )}
         </p>
       )}
@@ -87,19 +88,26 @@ export function Lessons({
                 {active ? tr('已选择', 'Selected') : tr('用于拟稿', 'Use for draft')}
               </button>
             </div>
+            <b>
+              {item.transfer
+                ? tr('跨任务 · 仅通用检查点', 'Cross-task · Generic checks only')
+                : tr('同题修订', 'Same-task correction')}
+            </b>
             {item.findings.map((f, i) => (
               <p key={i}>{f}</p>
             ))}
-            <details>
-              <summary>{tr('查看修正片段', 'Show correction')}</summary>
-              <p>{item.correction}</p>
-              {item.constraint?.step && (
-                <p>
-                  {tr('复核示例 · ', 'Example step · ')}
-                  {item.constraint.step}
-                </p>
-              )}
-            </details>
+            {!item.transfer && (
+              <details>
+                <summary>{tr('查看修正片段', 'Show correction')}</summary>
+                <p>{item.correction}</p>
+                {item.constraint?.step && (
+                  <p>
+                    {tr('复核示例 · ', 'Example step · ')}
+                    {item.constraint.step}
+                  </p>
+                )}
+              </details>
+            )}
           </article>
         )
       })}

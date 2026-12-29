@@ -434,7 +434,10 @@ function breakdown({
     ...(events ?? []).flatMap(
       (e) => e.ruleErrors?.map((line) => tr('纠错原因 · ', 'Correction · ') + line) ?? [],
     ),
-    lesson && tr('历史修订经验 · ', 'Revision lesson · ') + lesson.id,
+    lesson &&
+      (lesson.transfer
+        ? tr('跨任务检查点 · ', 'Cross-task checks · ')
+        : tr('历史修订经验 · ', 'Revision lesson · ')) + lesson.id,
     firstPass
       ? tr('本地初稿首轮双审通过', 'Local draft passed both first reviews')
       : initial.some((e) => e.verdict === 'revise')
