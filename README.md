@@ -1,6 +1,6 @@
 # AIHook Shell · 通用多智能体协作工作台
 
-[English](README.en.md) · **[下载 v0.17.0 · GitHub Release](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.17.0)** · [安装说明](#下载与安装) · [切换语言](#切换语言)
+[English](README.en.md) · **[下载 v0.18.0 · GitHub Release](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.18.0)** · [安装说明](#下载与安装) · [切换语言](#切换语言)
 
 让 **2 到 6 个智能体** 共同完成一项任务。不同服务商、不同账号的智能体可以和本地模型一起提案、讨论和修订。每位成员都有独立审计员，最终方案和审计记录均可导出。
 
@@ -16,18 +16,18 @@ https://github.com/user-attachments/assets/40b6d4c6-1f78-44b3-b9c6-60689da8b923
 
 在电脑上启动工作台即可组织协作。手机端「AIHook 附近」可加入电脑主持的语音通话，也能向电脑上共享的本地模型提问。桌面和手机均支持简体中文与英文。
 
-**升级提示**　v0.17.0 更新桌面工作台。下方五个移动端文件沿用 v0.5.0 的原始文件名和内容，已有该版客户端的用户无需重装。
+**升级提示**　v0.18.0 更新桌面工作台。下方五个移动端文件沿用 v0.5.0 的原始文件名和内容，已有该版客户端的用户无需重装。
 
-| 平台 | 下载 v0.17.0 | 安装与启动 |
+| 平台 | 下载 v0.18.0 | 安装与启动 |
 | --- | --- | --- |
-| macOS | [Apple 芯片](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.17.0/AIHook-Shell-0.17.0-macOS-arm64.zip) · [Intel](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.17.0/AIHook-Shell-0.17.0-macOS-x64.zip) | 完整解压，双击 `AIHook.command`。 |
-| Windows | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.17.0/AIHook-Shell-0.17.0-Windows-x64.zip) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.17.0/AIHook-Shell-0.17.0-Windows-arm64.zip) | 选择「全部解压」，在解压目录双击 `AIHook.cmd`。 |
-| Linux（glibc） | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.17.0/AIHook-Shell-0.17.0-Linux-x64.tar.gz) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.17.0/AIHook-Shell-0.17.0-Linux-arm64.tar.gz) | 解压后在目录中打开终端，运行 `./AIHook.sh`。 |
-| Android 8.0+ | [正式签名通用 APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.17.0/AIHook-Nearby-0.5.0-Android.apk) | 在手机打开 APK，按提示安装「AIHook 附近」。旧调试版签名不同，如遇冲突先备份再卸载旧版。[安装与升级](mobile/android/README.md) |
-| HarmonyOS 6.0.1+ | [DevEco 工程 ZIP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.17.0/AIHook-Nearby-0.5.0-HarmonyOS-Project.zip) · [未签名 HAP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.17.0/AIHook-Nearby-0.5.0-HarmonyOS-unsigned.hap) | **需要签名，无法直接安装。** 解压工程，用 DevEco Studio 为目标手机配置签名并运行。HAP 仅供已有签名环境的开发者使用。[签名与安装](mobile/harmony/README.md) |
-| iOS / iPadOS 17+ | [Xcode 工程](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.17.0/AIHook-Nearby-0.5.0-iOS-Project.zip) · [模拟器应用](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.17.0/AIHook-Nearby-0.5.0-iOS-Simulator.zip) | 真机需在 Xcode 签名。模拟器包只适用于 Mac 上的 iOS 模拟器。[安装指南](mobile/ios/README.md) |
+| macOS | [Apple 芯片](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.18.0/AIHook-Shell-0.18.0-macOS-arm64.zip) · [Intel](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.18.0/AIHook-Shell-0.18.0-macOS-x64.zip) | 完整解压，双击 `AIHook.command`。 |
+| Windows | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.18.0/AIHook-Shell-0.18.0-Windows-x64.zip) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.18.0/AIHook-Shell-0.18.0-Windows-arm64.zip) | 选择「全部解压」，在解压目录双击 `AIHook.cmd`。 |
+| Linux（glibc） | [x64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.18.0/AIHook-Shell-0.18.0-Linux-x64.tar.gz) · [ARM64](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.18.0/AIHook-Shell-0.18.0-Linux-arm64.tar.gz) | 解压后在目录中打开终端，运行 `./AIHook.sh`。 |
+| Android 8.0+ | [正式签名通用 APK](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.18.0/AIHook-Nearby-0.5.0-Android.apk) | 在手机打开 APK，按提示安装「AIHook 附近」。旧调试版签名不同，如遇冲突先备份再卸载旧版。[安装与升级](mobile/android/README.md) |
+| HarmonyOS 6.0.1+ | [DevEco 工程 ZIP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.18.0/AIHook-Nearby-0.5.0-HarmonyOS-Project.zip) · [未签名 HAP](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.18.0/AIHook-Nearby-0.5.0-HarmonyOS-unsigned.hap) | **需要签名，无法直接安装。** 解压工程，用 DevEco Studio 为目标手机配置签名并运行。HAP 仅供已有签名环境的开发者使用。[签名与安装](mobile/harmony/README.md) |
+| iOS / iPadOS 17+ | [Xcode 工程](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.18.0/AIHook-Nearby-0.5.0-iOS-Project.zip) · [模拟器应用](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.18.0/AIHook-Nearby-0.5.0-iOS-Simulator.zip) | 真机需在 Xcode 签名。模拟器包只适用于 Mac 上的 iOS 模拟器。[安装指南](mobile/ios/README.md) |
 
-[SHA-256 校验清单](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.17.0/SHA256SUMS.txt) · [所有版本与更新说明](https://github.com/winson-AI/AIHook-Shell/releases)
+[SHA-256 校验清单](https://github.com/winson-AI/AIHook-Shell/releases/download/v0.18.0/SHA256SUMS.txt) · [所有版本与更新说明](https://github.com/winson-AI/AIHook-Shell/releases)
 
 桌面启动器未经 Apple 公证或 Windows 代码签名。首次打开前可用 `shasum -a 256 文件名`（macOS）、`Get-FileHash 文件名`（PowerShell）或 `sha256sum 文件名`（Linux）与校验清单比对。若受系统限制，请参阅 [Apple 的打开应用说明](https://support.apple.com/zh-cn/102445) 或[从源码启动](#从源码启动)。
 
@@ -93,11 +93,11 @@ https://github.com/user-attachments/assets/40b6d4c6-1f78-44b3-b9c6-60689da8b923
 
 ## 发起一次真实协作
 
-### v0.17.0 本地拟稿与强制工程验收
+### v0.18.0 从测试提取接口契约
 
-Ollama Qwen4 在本机拟定实施方案并预审，Codex 生成补丁。你核对补丁后，工作台将代码写入独立副本并执行构建和测试。失败即拦截。修改多个生产文件、本地预审要求修改或启用强制复核时，验收通过后还须 Gemini 放行。
+在工程配置中启用 `"autoContracts": true`，工作台从指定的 Node 和浏览器测试中提取相关断言、表格用例、字段与提示文案。发送前可预览来源和行号。Qwen4 在本机预审，发现不一致时最多做一轮受限替换与复查。运行补丁仍须人工确认，编译、测试和按需交叉审计保持生效。
 
-与上轮三道无历史题相比，工程首轮通过从 3/3 降到 2/3。计入修订后，云端调用从 6 次降到 5 次，云端 token 从 28,452 降至 27,229（−4.30%）。本地另计至少 18,649 token。两版在同一组已知故障上均检出 7/7。
+同三题工程首轮通过从 2/3 提至 3/3，已知故障检出均为 7/7。Codex 从 4 次减至 3 次。Gemini 一次请求失败后重试，云端 CLI 共启动 5 次，与上版相同。已计云端用量从 27,229 降至 20,774 token，失败请求用量未知。
 
 在 macOS 或 Linux 源码目录完成依赖安装与构建，启动已安装 `qwen4:latest` 的 Ollama，登录 Codex 和 Gemini CLI 后执行下方命令。打开「智能体 → 扫描本机智能体 → 工程协作」。
 
@@ -105,7 +105,7 @@ Ollama Qwen4 在本机拟定实施方案并预审，Codex 生成补丁。你核�
 AIHOOK_ENGINEERING_SPEC="$PWD/docs/engineering.example.json" npm start
 ```
 
-[Engineering guide / 工程接入与实测](docs/connectors.md) · [CSV](docs/engineering-v0.17.0.csv)
+[Engineering guide / 工程接入与实测](docs/connectors.md) · [CSV](docs/engineering-v0.18.0.csv)
 
 ### 团队与审计设置
 
@@ -172,7 +172,7 @@ npm start
 
 - `npm test` 运行服务端单元和集成测试。测试使用临时目录、回环服务和 CLI 替身。
 - `npm run build && npm run test:ui` 使用已安装的 Chrome 运行 Playwright 浏览器测试，默认测试端口为 4388。测试使用临时数据目录，不会使用真实模型账号或设备。
-- 在 macOS 或 Linux 用 `npm run build && python3 scripts/package-desktop.py` 生成桌面便携包。脚本从 Node.js 官网下载六种运行时并校验 SHA-256，产物位于 `.aihook/release-v0.17.0/assets/`。
+- 在 macOS 或 Linux 用 `npm run build && python3 scripts/package-desktop.py` 生成桌面便携包。脚本从 Node.js 官网下载六种运行时并校验 SHA-256，产物位于 `.aihook/release-v0.18.0/assets/`。
 - 如需包含源码的本地开发包，先准备 Android 调试 APK，再运行 `npm run build && python3 scripts/package.py`。脚本只收录项目源代码、说明、静态页面、移动端项目、调试 APK 和桌面生产依赖。鸿蒙工程仅附未配置签名的模板，本机调试 HAP、开发证书和自检音频不随包分发。
 
 界面图标包含 [Lobe Icons](https://github.com/lobehub/lobe-icons) 和 [Lucide](https://lucide.dev/)。第三方开源许可见 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)。

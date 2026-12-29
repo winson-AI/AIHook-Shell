@@ -8,5 +8,6 @@
   "editable": ["server/rate.test.mjs"],
   "tests": ["server/rate.test.mjs"],
   "ui": [],
+  "autoContracts": true,
   "alwaysAudit": false
 }

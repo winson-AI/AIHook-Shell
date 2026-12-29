@@ -121,3 +121,56 @@ test('local quota diagnostic ends engineering before any cloud request', async (
   await assert.rejects(submit('propose'), { message: quotaMessage })
   assert.deepEqual(calls, ['ollama'])
 })
+
+test('host opts into contract preview; one constrained local correction before approval, no extra CLI', async (t) => {
+  const { spec, put } = fixture(t)
+  put(
+    suite,
+    [
+      'for (const [syncState, syncIssue, label] of [',
+      "  ['empty', undefined, /none/],",
+      ']) {',
+      '  await setup(page, { syncState, syncIssue })',
+      '  await expect(page.locator("p")).toContainText(label)',
+      '}',
+    ].join('\n'),
+  )
+  spec.goal = 'return syncState'
+  assert.equal(engineeringInput(spec).contracts, undefined)
+  spec.autoContracts = true
+  put('spec.json', JSON.stringify(spec))
+  const calls = []
+  const session = engineeringSession(join(spec.project, 'spec.json'), {
+    discovery: { preflightBinding: async () => ({ digest: 'fixed' }) },
+    request: async (_, signal, data) => {
+      const shape = data.format.properties
+      calls.push(Object.keys(shape)[0])
+      const result = shape.draft
+        ? { draft: 'plan' }
+        : shape.replace0
+          ? { replace0: 'syncError' }
+          : { verdict: 'pass', reason: 'ok' }
+      return {
+        done: true,
+        message: { content: JSON.stringify(result) },
+        prompt_eval_count: 20,
+        eval_count: 5,
+      }
+    },
+    cli: async (_, req) => {
+      assert.match(req.prompt, /syncIssue/)
+      calls.push('codex')
+      return JSON.stringify([{ ...edit, text: "export const result={syncState:'empty',syncError:'none'}" }])
+    },
+  })
+  const job = await session.submit(
+    { action: 'propose', approved: true, id: session.state().id },
+    new AbortController().signal,
+  )
+  assert.deepEqual(calls, ['draft', 'codex', 'verdict', 'replace0', 'verdict'])
+  assert.equal(job.phase, 'approval')
+  assert.equal(job.originalReview.gaps.length, 1)
+  assert.deepEqual(job.review.gaps, [])
+  assert.match(job.edits[0].text, /syncIssue/)
+  assert.equal(job.corrections.length, 1)
+})

@@ -200,6 +200,7 @@ test('engineering requires separate cloud and test approvals and shows local/clo
     usage: [],
     phase: 'ready',
     context: 'src/a.ts',
+    contracts: ['example.test.js:10 assert.equal(row.state, 1)'],
     checks: [],
   }
   await inventory(page, {
@@ -210,6 +211,8 @@ test('engineering requires separate cloud and test approvals and shows local/clo
           Object.assign(job, {
             phase: 'approval',
             draft: 'draft',
+            originalReview: { verdict: 'revise', reason: 'missing field' },
+            corrections: [{ before: 'wrongName', after: 'state' }],
             edits: [{ file: 'src/a.ts', start: 1, end: 1, text: 'const a=1' }],
             usage: [
               { provider: 'ollama', inputTokens: 10, outputTokens: 15 },
@@ -221,7 +224,11 @@ test('engineering requires separate cloud and test approvals and shows local/clo
       return job
     },
   })
+  await page.getByText(/自动提取的测试契约/).click()
+  await expect(page.getByText(/example.test.js:10/)).toBeVisible()
   await click(page, '发送选定代码并生成补丁')
+  await page.getByText(/本地纠错/).click()
+  await expect(page.getByText('wrongName')).toBeVisible()
   await expect(page.getByText('本地 25 · 云端 100 tokens')).toBeVisible()
   expect(calls).toHaveLength(1)
   await page.getByText('src/a.ts · 1–1').click()

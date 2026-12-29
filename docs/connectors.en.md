@@ -151,6 +151,29 @@ Choose **Receipt lifetime** on the confirmation screen when shared caching is on
 - When `task.canReviewDraft` is true, POST `{"id":"approved-task-id","text":"complete proposed draft","force":false}` to `/api/review-plan`. Its `mode` is `reuse`, `delta`, `full` or `blocked`. The `calls` field gives the expected call count. Refresh the preview after edits.
 - Send the same ID and text with `expectedMode` and optional `force`, `callBudget` and `tokenBudget` to `/api/review-draft`. The server recomputes the plan and refuses scope changes. Inspect the new task's `reviewAction`, `receipt`, `requests` and `usage`. For a composite receipt, `votes` belong to the original review and `change.vote` covers only the edit.
 
+### v0.18.0 Extract interface contracts from tests
+
+Enable `"autoContracts": true` in an engineering spec to preview relevant assertions, table-driven examples, fields and UI copy from selected Node and browser tests with source lines. Local Qwen4 prechecks the patch and can select one bounded correction pass followed by another review. Human approval, builds, tests and conditional cross-review still apply.
+
+First-patch engineering acceptance rose from 2/3 to 3/3. Both versions detected 7/7 known faults. Codex calls fell from four to three. One failed Gemini request required a retry, keeping total cloud CLI starts at five. Reported cloud usage fell from 27,229 to 20,774 tokens. Usage for the failed request is unknown.
+
+| Task / 任务 | v0.17 cloud | v0.18 cloud | v0.17 local | v0.18 local |
+|---|---:|---:|---:|---:|
+| A · Scan UI / 跨文件 | 16,759 | 10,055 + ? | ≥10,426 | 5,485 |
+| B · Cache / 缓存修复 | 5,106 | 5,226 | 3,801 | 3,956 |
+| C · Tests / 限流测试 | 5,364 | 5,493 | 4,422 | 4,551 |
+| Total / 合计 | 27,229 | ≥20,774 | ≥18,649 | 13,992 |
+
+**Scope and consent**　The [example spec](engineering.example.json) enables extraction. Existing specs default to off. When enabled, excerpts from `tests` and `ui` may extend beyond the ranges listed in `files`. These excerpts are shared with Codex and, when invoked, Gemini. Review Extracted test contracts before sending. Remove sensitive material. Extraction is limited to 1,600 characters. Static patterns cover some single-line assert and expect calls and array-driven for-of tests. Dynamic or multiline expressions can be missed.
+
+Missing fields and visible text signal potential inconsistencies. For matching test tables, Qwen4 chooses from candidate identifiers, enum strings and state-specific labels in the new patch, or abstains. Existing tests stay unchanged. Unresolved concerns escalate to review. Check test assumptions against current product requirements.
+
+**Method**　The baseline uses saved v0.17.0 runs on `46a9aa2`. Each new task ran once with the same goals, selected ranges, tests and models. No manual A assertion supplement. First-pass counts use the first patch's build and tests. None required local repair. A hit a generic Gemini CLI error and passed review after rerunning the checks and retrying the identical patch. Requiring zero retries including cloud review yields 2/3. Old A includes one full revision. Both versions caught a tab isolation fault, three stale-cache cases and three rate-limit mutations. Detection measures executable checks, not model accuracy.
+
+**Usage and replay**　Successful cloud calls fell from five to four. Reported totals fell by 6,455 (23.71%). Excluding reported cached inputs gives 18,013 → 16,166. One truncated local request in the baseline and one failed cloud audit in this version lack counters. Separate replay reused the old failed Codex patch. Qwen4 corrected a field, an enum and two labels in four local calls (10,772 tokens). Build, Node and browser checks passed. Replay stopped before cloud review. Development used a separate 14 local calls (36,961 tokens), including truncation, malformed substitutions and copy issues. Both sets are excluded from the primary comparison.
+
+[CLI + Ollama usage / 逐次用量](engineering-v0.18.0.csv)
+
 ### v0.17.0 Local drafting and mandatory engineering checks
 
 Ollama Qwen4 drafts a plan and prechecks the Codex patch. After you inspect the edits, AIHook builds and tests a separate project copy. A failed check blocks acceptance. Gemini must also approve after green checks if multiple production files changed, local review requested changes or mandatory audit is enabled.

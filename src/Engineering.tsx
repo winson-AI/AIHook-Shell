@@ -11,6 +11,9 @@ type Job = {
   phase: string
   tests: string[]
   ui: string[]
+  contracts?: string[]
+  corrections?: { before: string; after: string }[]
+  originalReview?: Review
   draft?: string
   workspace?: string
   error?: string
@@ -65,6 +68,8 @@ export default function Engineering() {
     draft: tr('拟稿', 'Drafting'),
     edit: tr('生成补丁', 'Editing'),
     precheck: tr('预审', 'Precheck'),
+    repair: tr('本地纠错', 'Local correction'),
+    recheck: tr('本地复查', 'Local recheck'),
     verifying: tr('编译与测试', 'Testing'),
     audit: tr('交叉审计', 'Cross-review'),
   }
@@ -89,6 +94,37 @@ export default function Engineering() {
         <summary>{tr('查看发送范围', 'Preview source')}</summary>
         <pre style={{ whiteSpace: 'pre-wrap' }}>{job.context}</pre>
       </details>
+      {job.contracts && (
+        <details>
+          <summary>
+            {tr('自动提取的测试契约', 'Extracted test contracts')} · {job.contracts.length}
+          </summary>
+          <p>
+            {tr(
+              '以下测试片段会随选定源码一起发送，请先检查敏感信息。',
+              'These excerpts will be sent with the selected source. Check them for sensitive data.',
+            )}
+          </p>
+          {job.contracts.map((item) => (
+            <pre style={{ whiteSpace: 'pre-wrap' }} key={item}>
+              {item}
+            </pre>
+          ))}
+        </details>
+      )}
+      {job.originalReview && (
+        <details>
+          <summary>
+            {tr('本地纠错', 'Local corrections')} · {job.corrections?.length ?? 0}
+          </summary>
+          <p>{job.originalReview.reason}</p>
+          {job.corrections?.map(({ before, after }, i) => (
+            <p key={i}>
+              <code>{before}</code> → <code>{after}</code>
+            </p>
+          ))}
+        </details>
+      )}
       {job.draft && <p>Qwen4 · {job.draft}</p>}
       {job.edits?.map((e, i) => (
         <details key={i}>
