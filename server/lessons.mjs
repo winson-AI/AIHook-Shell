@@ -199,6 +199,23 @@ const patterns = [
     'Check the evidence required for a state change and what happens when it is absent.',
   ],
 ]
+// Only look at requirements, not pasted code, and avoid repeating a
+// safeguard that the user already specified. Leave exact matches alone.
+const covered = {
+  empty: /读取失败|加载失败|请求失败|网络超时|(?:read|load|fetch|request) (?:error|fail)|network timeout/i,
+  retry: /退避|重试上限|最大重试|backoff|retry limit|max retries/i,
+  duplicate: /幂等键|去重键|idempotency key|deduplication key/i,
+  units: /保留.{1,5}位小数|round to .{1,8} decimal/i,
+  proof: /缺少.{0,8}不得|unless approved|without approval/i,
+}
+function needed(prompt, code, pattern) {
+  if (code === 'retry' && !/重试|重发|\b(?:retry|retries)\b/i.test(prompt)) return false
+  const clauses = prompt.replace(/```[\s\S]*?```/g, '').split(/[。！？;；!?\n]|\.\s/)
+  const relevant = clauses.filter(
+    (c) => !/无需|不涉及|不考虑|忽略|\b(?:ignore|exclude|out of scope)\b/i.test(c),
+  )
+  return relevant.some((c) => pattern.test(c)) && !relevant.some((c) => covered[code].test(c))
+}
 export function transferLesson(source, task) {
   if (!source || source.prompt === task.prompt) return
   const prior = revisionLesson(source, source)
@@ -210,17 +227,17 @@ export function transferLesson(source, task) {
         s,
       ),
     )
-  const relevant = patterns.filter(
-    ([, pattern]) => pattern.test(task.prompt) && defects.some((d) => pattern.test(d)),
+  const match = patterns.find(
+    ([code, pattern]) => needed(task.prompt, code, pattern) && defects.some((d) => pattern.test(d)),
   )
-  if (!relevant.length) return
+  if (!match) return
   const english = task.language === 'en'
   const lesson = {
     id: source.id,
     time: source.createdAt,
     transfer: true,
-    codes: relevant.map((x) => x[0]),
-    findings: relevant.map((x) => x[english ? 3 : 2]),
+    codes: [match[0]],
+    findings: [match[english ? 3 : 2]],
     correction: english ? 'Apply only where requested in this task.' : '仅核对本题要求的内容。',
   }
   return {

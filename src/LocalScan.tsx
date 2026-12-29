@@ -29,7 +29,12 @@ export type LocalItem = {
   adapter: boolean
   path?: string
 }
-export type Scan = { time: number; items: LocalItem[] }
+export type Scan = {
+  time: number
+  items: LocalItem[]
+  modelState?: 'ready' | 'empty' | 'unavailable'
+  modelIssue?: 'port' | 'invalid'
+}
 type Props = {
   existing: string[]
   register: (item: LocalItem) => Promise<void>
@@ -207,7 +212,24 @@ export default function LocalScan({ existing, register, open, ping }: Props) {
           </p>
           <div className="local-results" key={group}>
             {!visible.length && (
-              <p className="muted">{tr('该类别暂无记录。', 'Nothing in this category yet.')}</p>
+              <p className="muted">
+                {group === 'model' && scan?.modelState === 'empty'
+                  ? tr(
+                      'Ollama 可用，但没有可用的本机模型。请下载本机模型后重新扫描。',
+                      'Ollama is available, but no usable local models were found. Download a local model, then scan again.',
+                    )
+                  : group === 'model' && scan?.modelState === 'unavailable'
+                    ? scan.modelIssue === 'invalid'
+                      ? tr(
+                          'Ollama 返回的模型列表格式不合法。请检查或更新 Ollama 后重新扫描。',
+                          'Ollama returned an invalid model list. Check or update Ollama, then scan again.',
+                        )
+                      : tr(
+                          '无法连接到 Ollama 本机默认端口。请启动 Ollama 并检查端口 11434 后重新扫描。',
+                          'Cannot reach Ollama on its default local port. Start Ollama and check port 11434, then scan again.',
+                        )
+                    : tr('该类别暂无记录。', 'Nothing in this category yet.')}
+              </p>
             )}
             {visible.map((item) => {
               const model = item.kind === 'model'

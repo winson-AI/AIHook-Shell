@@ -1,0 +1,16 @@
+case,phase,provider,input,cached_input,output,total,status
+A0,author,Codex,4112,2304,1152,5264,generated
+A1,author,Codex,4132,2304,1333,5465,generated
+B1,author,Codex,4154,2304,652,4806,generated
+B0,author,Codex,4152,2304,692,4844,generated
+C0,author,Codex,4104,2304,643,4747,generated
+C1,author,Codex,4104,2304,647,4751,generated
+A0,review,Gemini,2695,0,1044,3739,pass-text-invalid-json
+A1,review,Gemini,2871,0,2490,5361,revise
+B1,review,Gemini,2266,0,3686,5952,pass
+B0,review,Gemini,2299,0,1938,4237,pass
+C0,review,Gemini,2102,0,3519,5621,revise
+C1,review,Gemini,2097,0,2093,4190,pass
+C0,recheck,Gemini,2541,0,1563,4104,pass
+C1,recheck,Gemini,,,,,failed-no-counter
+C1,recheck,Gemini,2537,0,1744,4281,pass

@@ -19,6 +19,9 @@ const english: Record<string, string> = {
   '本机 Ollama 请求未成功': 'Local Ollama request failed.',
   本机权重: 'Local weights',
   '正在扫描或等待模型回复，请稍后再试。': 'A scan or model request is in progress. Try again shortly.',
+  '未能确认本机模型，请重新扫描。': 'Could not confirm the local model. Scan again.',
+  ' Ollama 返回的模型列表格式不合法，请检查服务后重新扫描。':
+    ' Ollama returned an invalid model list. Check the service and rescan.',
   ' 本机默认端口未响应，请启动 Ollama 后重新扫描。':
     ' The default port did not respond. Start Ollama and rescan.',
   '请先扫描，并选择已找到的本机模型。': 'Scan first and select an available local model.',

@@ -89,3 +89,48 @@ test('billing, daily limits, unrelated failures and normal output do not become 
   ])
     assert.equal(rateLimit(diagnostic, 'gemini'), undefined)
 })
+
+test('Retry-After rejects mismatched weekdays, invalid dates and timestamp overflow', (t) => {
+  t.mock.method(Date, 'now', () => now)
+  assert.equal(retryAt('Wed, 02 Dec 2026 00:00:00 GMT'), now + 86400000)
+  assert.equal(retryAt('Tue, 02 Dec 2026 00:00:00 GMT'), undefined)
+  assert.equal(retryAt('Mon, 29 Feb 2027 00:00:00 GMT'), undefined)
+  const maxSeconds = (8.64e15 - now) / 1000
+  assert.equal(retryAt(String(maxSeconds)), 8.64e15)
+  assert.equal(retryAt(String(maxSeconds + 1)), undefined)
+})
+
+test('HTTP 429 rounds fractional delays up to milliseconds and retains nonpositive limits', (t) => {
+  t.mock.method(Date, 'now', () => now)
+  for (const [delay, expected] of [
+    ['1.2345', now + 1235],
+    ['0', undefined],
+    ['-1', undefined],
+  ]) {
+    const error = rateLimit(`HTTP 429 Too Many Requests; retry in ${delay}s`)
+    assert.ok(error instanceof RateLimit)
+    assert.equal(error.retryAt, expected)
+  }
+})
+
+test('ANSI and nested JSON rate diagnostics never expose private markers', (t) => {
+  t.mock.method(Date, 'now', () => now)
+  const diagnostic = 'Too Many Requests; retry in 2s; PRIVATE_MARKER'
+  for (const input of [
+    `\x1b[31m${diagnostic}\x1b[0m`,
+    JSON.stringify({ error: { type: 'rate_limit_error', message: diagnostic } }),
+  ]) {
+    const error = rateLimit(input, 'provider')
+    assert.ok(error instanceof RateLimit)
+    assert.equal(error.retryAt, now + 2000)
+    assert.equal(error.message, 'provider 请求过于频繁，请稍后再试')
+    assert.doesNotMatch(JSON.stringify(error), /PRIVATE_MARKER/)
+  }
+})
+
+test('daily quota takes precedence over temporary rate limits', (t) => {
+  t.mock.method(Date, 'now', () => now)
+  const message = 'HTTP 429 Too Many Requests; daily quota exceeded; retry in 2s'
+  assert.equal(rateLimit(message), undefined)
+  assert.equal(rateLimit({ error: { type: 'rate_limit_error', message } }), undefined)
+})

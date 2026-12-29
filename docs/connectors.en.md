@@ -151,6 +151,31 @@ Choose **Receipt lifetime** on the confirmation screen when shared caching is on
 - When `task.canReviewDraft` is true, POST `{"id":"approved-task-id","text":"complete proposed draft","force":false}` to `/api/review-plan`. Its `mode` is `reuse`, `delta`, `full` or `blocked`. The `calls` field gives the expected call count. Refresh the preview after edits.
 - Send the same ID and text with `expectedMode` and optional `force`, `callBudget` and `tokenBudget` to `/api/review-draft`. The server recomputes the plan and refuses scope changes. Inspect the new task's `reviewAction`, `receipt`, `requests` and `usage`. For a composite receipt, `votes` belong to the original review and `change.vote` covers only the edit.
 
+### v0.16.0 On-demand lessons and engineering regression
+
+Cross-task suggestions skip covered, excluded and code-only topics. Select at most one generic check. Nothing is added by default. The model tab distinguishes empty results from service failures. Failed check-ins clear stale readiness.
+
+Each cell represents one Codex patch and one Gemini CLI review. Engineering acceptance requires a build and relevant tests. Only A received a check. On-demand usage was 7.29% higher in this small sample.
+
+| Task / 任务 | No history / 无历史 | On demand / 按需复用 | Checks / 工程验收 |
+|---|---:|---:|---|
+| A · Ollama scan / 跨文件扫描反馈 | 9,003 | 10,826 | ✅ / ❌ |
+| B · Stale check-in / 报到缓存失效 | 9,081 | 10,758 | ✅ / ✅ |
+| C · Rate limit tests / 限流测试补全 | 10,368 | 8,941 | ✅ / ✅ |
+| **Total / 首轮总量** | **28,452** | **30,525** | **3/3 · 2/3** |
+
+**Review and engineering acceptance are separate.** Gemini's written decisions passed 2/3 in each arm. Requiring valid JSON and engineering acceptance gives 1/3 without history and 2/3 on demand. A0 contained a stray `<EOF>`. The C0 review lacked date-validation context. Rechecks are excluded from the table.
+
+Base commit `46a9aa2`. Each patch ran in a separate source copy. Arm 0 had no history. Arm 1 checked one resolved CLI handoff record. The harness used the project's `transferLesson` and `invokeCli` interfaces. Codex `gpt-6.3-astra` returned edits from numbered source excerpts. After isolated application, TypeScript, Vite and relevant Node tests ran. Gemini `gemini-3.1-flash-lite` reviewed the task, excerpts, first patch and verification summary. Neither CLI wrote directly to the workspace. This exercise bypassed GUI local drafting and two-vote receipts.
+
+- A changed the scan service and React view to distinguish filtered empty lists, connection failures and malformed responses while preserving other tabs. A1 received an empty-result check and leaked model feedback into the Missing tab. Chromium passed 5/5 for A0 and 2/5 for A1. Both new server test sets caught the original behavior.
+- B invalidated stale readiness on missing models, changed digests and failed reads, with no extra chat, no revived status and successful recovery. Both prompts already covered empty and failed reads. No hint was added. Both sets failed on the original and passed on the patch.
+- C added rate-limit tests without matching history. Both passed seven tests and caught three mutations involving rounding, weekday validation and timestamp limits. The initial excerpt stopped at line 26, omitting the date round-trip on line 27. Gemini rejected C0. Both unchanged drafts passed full-source rechecks costing 4,104 and 4,281 tokens. One failed C1 recheck before retry returned no usage.
+
+15 CLI starts, 14 measured calls, 67,362 known tokens including 2,304 cached inputs per Codex call. The first six drafts and six reviews used 58,977 tokens. On-demand inputs increased by 160 and outputs by 1,913. B and C received no hint, so differences cannot be attributed to transfer. One trial per condition. The release combines A0, B0 and C0 with copy and formatting updates and a full regression run.
+
+[CLI usage / 逐次调用明细](engineering-v0.16.0.csv)
+
 ### v0.15.0 Fresh tasks and cross-task checks
 
 **Both reviewers passed all three new tasks on the first draft**, averaging 5,717 tokens. Each ran once in its own empty workspace with one local draft, one Codex review and one Gemini CLI review. Totals include local inference and 2,304 cached input tokens reported by Codex on each run.

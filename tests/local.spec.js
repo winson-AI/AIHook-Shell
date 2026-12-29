@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test'
 const click = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' }).click()
 const row = (page, name) => page.locator('.local-row').filter({ hasText: name })
 
-async function inventory(page, { cached = false, failOnce = false } = {}) {
+async function inventory(page, { cached = false, failOnce = false, modelState, modelIssue } = {}) {
   const model = {
     kind: 'model',
     id: 'ollama:qwen3.5:9b',
@@ -48,6 +48,10 @@ async function inventory(page, { cached = false, failOnce = false } = {}) {
       { kind: 'app', id: 'qoder', name: 'Qoder', status: 'installed', detail: '已安装', adapter: false },
       { kind: 'cli', id: 'pi', name: 'Pi', status: 'missing', detail: '未发现命令', adapter: false },
     ],
+  }
+  if (modelState) {
+    result.items = result.items.filter((item) => item.kind !== 'model' && item.status !== 'missing')
+    Object.assign(result, { modelState, modelIssue })
   }
   const endpoints = [{ id: 'c1', name: 'Codex', kind: 'cli', model: 'codex', url: '', hasKey: false }]
   const calls = { scans: [], pings: [], registrations: [], unexpected: [] }
@@ -154,3 +158,17 @@ test('mobile cached inventory, desktop status, missing tools and scan retry', as
   expect(await page.locator('.dialog-content').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   expect(calls).toEqual({ scans: [{}, {}], pings: [], registrations: [], unexpected: [] })
 })
+
+for (const [modelState, modelIssue, message] of [
+  ['empty', undefined, /没有可用的本机模型/],
+  ['unavailable', 'invalid', /格式/],
+  ['unavailable', undefined, /11434/],
+]) {
+  test('model scan isolates ' + modelState + ' ' + modelIssue + ' from the Missing tab', async ({ page }) => {
+    await inventory(page, { cached: true, modelState, modelIssue })
+    await click(page, /本地模型/)
+    await expect(page.locator('.local-results')).toContainText(message)
+    await click(page, /未发现 0/)
+    await expect(page.locator('.local-results')).toContainText('该类别暂无记录。', { timeout: 1000 })
+  })
+}

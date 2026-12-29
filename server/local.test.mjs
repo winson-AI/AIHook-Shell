@@ -364,3 +364,78 @@ test('local structured drafting uses a fixed property per named item and retains
   assert.equal(assembleDraft({ ...reply, basis: 'other' }, criteria, true), '')
   assert.equal(assembleDraft({ ...reply, operations: { Submit: 'again' } }, criteria, true), '')
 })
+
+for (const failure of ['列表为空', 'digest 变化', '读取失败']) {
+  test(`ready 模型复查 tags ${failure}后清除凭据，重新扫描后可再次报到`, async () => {
+    const readError = Error('tags 读取失败')
+    let failing = false
+    let chats = 0
+    const discovery = mock(async (path) => {
+      if (path === 'chat') {
+        chats++
+        return { done: true, message: { content: 'AIHOOK_READY' } }
+      }
+      if (path === 'tags' && failing) {
+        if (failure === '读取失败') throw readError
+        return { models: failure === '列表为空' ? [] : [{ ...found, digest: 'changed' }] }
+      }
+      return { models: [found] }
+    })
+    const id = 'ollama:' + found.name
+    const scanModel = async () => (await discovery.scan()).items.find((item) => item.id === id)
+    const item = await scanModel()
+    await discovery.ping(id)
+    assert.equal(item.status, 'ready')
+    assert.match(item.detail, /AIHOOK_READY/)
+    failing = true
+    await assert.rejects(
+      discovery.ping(id),
+      failure === '读取失败' ? (error) => error === readError : /本机模型已变更，请重新扫描。/,
+    )
+    assert.equal(item.status, 'installed')
+    assert.doesNotMatch(item.detail, /AIHOOK_READY/)
+    assert.equal(chats, 1)
+    failing = false
+    const rescanned = await scanModel()
+    assert.equal(rescanned.status, 'installed')
+    assert.doesNotMatch(rescanned.detail, /AIHOOK_READY/)
+    await discovery.ping(id)
+    assert.equal(rescanned.status, 'ready')
+    assert.match(rescanned.detail, /AIHOOK_READY/)
+    assert.equal(chats, 2)
+  })
+}
+
+test('scan reports ready for usable Ollama models', async () => {
+  const scan = await mock(async () => ({ models: [found] })).scan()
+  assert.equal(scan.modelState, 'ready')
+  assert.equal(scan.modelIssue, undefined)
+  assert.ok(scan.items.some((item) => item.kind === 'model'))
+})
+
+test('scan reports empty for empty and fully filtered Ollama lists', async () => {
+  for (const models of [[], [{ ...found, name: '' }]]) {
+    const scan = await mock(async () => ({ models })).scan()
+    assert.equal(scan.modelState, 'empty')
+    assert.equal(scan.modelIssue, undefined)
+    assert.ok(!scan.items.some((item) => item.kind === 'model'))
+    assert.ok(scan.items.some((item) => item.kind === 'cli'))
+  }
+})
+
+test('scan distinguishes malformed Ollama lists from an unreachable port', async () => {
+  for (const tags of [null, {}, { models: {} }]) {
+    const scan = await mock(async () => tags).scan()
+    assert.equal(scan.modelState, 'unavailable')
+    assert.equal(scan.modelIssue, 'invalid')
+    assert.ok(!scan.items.some((item) => item.kind === 'model'))
+    assert.ok(scan.items.some((item) => item.kind === 'cli'))
+  }
+  const scan = await mock(async () => {
+    throw new Error('ECONNREFUSED')
+  }).scan()
+  assert.equal(scan.modelState, 'unavailable')
+  assert.equal(scan.modelIssue, 'port')
+  assert.ok(!scan.items.some((item) => item.kind === 'model'))
+  assert.ok(scan.items.some((item) => item.kind === 'cli'))
+})

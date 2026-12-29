@@ -339,16 +339,32 @@ export function createDiscovery({ request = ollama, inspect = inspectCli, deskto
           cli.push(...(await Promise.all(ids.slice(i, i + 4).map((id) => inspect(id, { signal: combined })))))
         }
         const installed = await desktop(combined)
+        let modelState = 'unavailable'
+        let modelIssue
         const models = await request('tags', combined)
-          .then(localModels)
+          .then((tags) => {
+            if (!Array.isArray(tags?.models)) {
+              modelIssue = 'invalid'
+              return []
+            }
+            const filtered = localModels(tags)
+            modelState = filtered.length ? 'ready' : 'empty'
+            return filtered
+          })
           .catch((e) => {
             if (e.message === quotaMessage) throw e
-            const runtime = cli.find((c) => c.id === 'ollama')
-            if (runtime?.status === 'ready')
-              runtime.detail += ' 本机默认端口未响应，请启动 Ollama 后重新扫描。'
+            modelIssue = 'port'
             return []
           })
         combined.throwIfAborted()
+        if (modelIssue) {
+          const runtime = cli.find((c) => c.id === 'ollama')
+          if (runtime?.status === 'ready')
+            runtime.detail +=
+              modelIssue === 'invalid'
+                ? ' Ollama 返回的模型列表格式不合法，请检查服务后重新扫描。'
+                : ' 本机默认端口未响应，请启动 Ollama 后重新扫描。'
+        }
         const items = models.map((m) => {
           const record = verified.get(m.name)
           if (record?.detail && record.digest === m.digest)
@@ -357,7 +373,12 @@ export function createDiscovery({ request = ollama, inspect = inspectCli, deskto
           verified.set(m.name, { digest: m.digest })
           return info
         })
-        snapshot = { time: Date.now(), items: [...cli, ...items, ...installed] }
+        snapshot = {
+          time: Date.now(),
+          items: [...cli, ...items, ...installed],
+          modelState,
+          ...(modelIssue && { modelIssue }),
+        }
         return snapshot
       } finally {
         internal.abort()
@@ -368,9 +389,18 @@ export function createDiscovery({ request = ollama, inspect = inspectCli, deskto
     return exclusive(async () => {
       const item = snapshot?.items.find((e) => e.kind === 'model' && e.id === id)
       if (!item) throw Error('请先扫描，并选择已找到的本机模型。')
-      const models = localModels(await request('tags', signal))
-      const match = models.find((m) => m.name === item.name && m.digest === verified.get(item.name)?.digest)
-      if (!match) throw Error('本机模型已变更，请重新扫描。')
+      const record = verified.get(item.name)
+      let match
+      try {
+        const models = localModels(await request('tags', signal))
+        match = record && models.find((m) => m.name === item.name && m.digest === record.digest)
+        if (!match) throw Error('本机模型已变更，请重新扫描。')
+      } catch (error) {
+        verified.delete(item.name)
+        item.status = 'installed'
+        item.detail = '未能确认本机模型，请重新扫描。'
+        throw error
+      }
       item.status = 'installed'
       item.detail = modelInfo(match).detail
       verified.set(item.name, { digest: match.digest })

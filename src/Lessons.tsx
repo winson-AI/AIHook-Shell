@@ -54,8 +54,8 @@ export function Lessons({
       </div>
       <p>
         {tr(
-          '只查本机，选中后用于拟稿。同题可参考修订片段，跨任务只用通用检查点。两位审计员重新投票。',
-          'Search locally and select guidance for drafting. Exact matches can supply corrections. Other tasks supply only generic checks. Both reviewers vote again.',
+          '只查本机，选中后用于拟稿。同题可参考修订片段，跨任务最多补一条检查点，跳过已覆盖的要求。两位审计员重新投票。',
+          'Search locally and select guidance for drafting. Exact matches can supply corrections. Other tasks can suggest one generic check for a gap. Both reviewers vote again.',
         )}
       </p>
       {error && (

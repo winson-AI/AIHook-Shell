@@ -165,3 +165,21 @@ test('cross-task checks are opt-in, scoped, grounded and independent of private 
   old.receipt.votes.pop()
   assert.equal(transferLesson(old, fresh), undefined)
 })
+
+test('skip already covered, excluded and code-only topics; budget one cross-task check', () => {
+  const old = record()
+  old.events[1].text = '空清单未提示。缺少重试方案。'
+  const guide = (prompt) => transferLesson(old, { prompt, language: 'zh' })
+  for (const prompt of [
+    '列表为空，读取失败时请报错。',
+    '成功空结果和网络超时分别给提示。',
+    '无需处理空列表。',
+    'Read this:\n```js\n// empty list\n```',
+    'Retry with exponential backoff.',
+    'Show empty results and request failures.',
+  ]) {
+    assert.equal(guide(prompt), undefined, prompt)
+  }
+  assert.deepEqual(guide('空列表和重试').codes, ['empty'])
+  assert.deepEqual(guide('列表为空或读取失败。另需重试。').codes, ['retry'])
+})
