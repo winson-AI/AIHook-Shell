@@ -48,3 +48,4 @@ signing.properties
 key.properties
 secrets.properties
 mobile/harmony/entry/src/main/resources/rawfile/*.pcm
+.aihook-work-*/

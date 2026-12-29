@@ -3,7 +3,10 @@ import { test, expect } from '@playwright/test'
 const click = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' }).click()
 const row = (page, name) => page.locator('.local-row').filter({ hasText: name })
 
-async function inventory(page, { cached = false, failOnce = false, modelState, modelIssue } = {}) {
+async function inventory(
+  page,
+  { cached = false, failOnce = false, modelState, modelIssue, engineering } = {},
+) {
   const model = {
     kind: 'model',
     id: 'ollama:qwen3.5:9b',
@@ -63,8 +66,18 @@ async function inventory(page, { cached = false, failOnce = false, modelState, m
     switch (key) {
       case 'GET /api/state':
         return route.fulfill({
-          json: { task: null, endpoints, skills: [], history: [], session: { active: false } },
+          json: {
+            task: null,
+            endpoints,
+            skills: [],
+            history: [],
+            session: { active: false },
+            engineeringEnabled: !!engineering,
+          },
         })
+      case 'GET /api/engineering':
+      case 'POST /api/engineering':
+        return route.fulfill({ json: engineering(req.method() === 'POST' ? req.postDataJSON() : null) })
       case 'GET /api/local':
         return route.fulfill({ contentType: 'application/json', body: JSON.stringify(snapshot) })
       case 'POST /api/local/scan':
@@ -172,3 +185,48 @@ for (const [modelState, modelIssue, message] of [
     await expect(page.locator('.local-results')).toContainText('该类别暂无记录。', { timeout: 1000 })
   })
 }
+
+test('engineering requires separate cloud and test approvals and shows local/cloud counts', async ({
+  page,
+}) => {
+  const calls = []
+  const job = {
+    id: 'proposal',
+    workspace: '',
+    goal: 'fix cache',
+    project: 'demo',
+    tests: ['server/run.test.mjs'],
+    ui: [],
+    usage: [],
+    phase: 'ready',
+    context: 'src/a.ts',
+    checks: [],
+  }
+  await inventory(page, {
+    engineering: (request) => {
+      if (request) {
+        calls.push(request)
+        if (request.action === 'propose')
+          Object.assign(job, {
+            phase: 'approval',
+            draft: 'draft',
+            edits: [{ file: 'src/a.ts', start: 1, end: 1, text: 'const a=1' }],
+            usage: [
+              { provider: 'ollama', inputTokens: 10, outputTokens: 15 },
+              { provider: 'codex', inputTokens: 40, outputTokens: 60 },
+            ],
+          })
+        else Object.assign(job, { phase: 'blocked', checks: [{ name: 'build', ok: false }] })
+      }
+      return job
+    },
+  })
+  await click(page, '发送选定代码并生成补丁')
+  await expect(page.getByText('本地 25 · 云端 100 tokens')).toBeVisible()
+  expect(calls).toHaveLength(1)
+  await page.getByText('src/a.ts · 1–1').click()
+  await expect(page.getByText('const a=1')).toBeVisible()
+  await click(page, '确认补丁并运行验收')
+  await expect(page.getByText('build ✗')).toBeVisible()
+  expect(calls).toEqual(['propose', 'verify'].map((action) => ({ action, id: job.id, approved: true })))
+})

@@ -143,6 +143,38 @@ API 通过 `/api/tasks` 添加以下字段。启用预审后，`autoRules` 默�
 - 当 `task.canReviewDraft` 为真，向 `/api/review-plan` 提交 `{"id":"已通过任务编号","text":"完整待复核正文","force":false}`。返回的 `mode` 为 `reuse`、`delta`、`full` 或 `blocked`，`calls` 说明预计调用数。修改后需重新预览。
 - 确认后，把相同正文和编号、`expectedMode` 及可选的 `force`、`callBudget` 和 `tokenBudget` 发给 `/api/review-draft`。服务端重新判定范围，不一致时拒绝。查看新任务的 `reviewAction`、`receipt`、`requests` 和 `usage`。组合凭证的 `votes` 指向原双审，`change.vote` 只覆盖改动。
 
+### v0.17.0 本地拟稿与强制工程验收
+
+Ollama Qwen4 在本机拟定实施方案并预审，Codex 生成补丁。你核对补丁后，工作台将代码写入独立副本并执行构建和测试。失败即拦截。修改多个生产文件、本地预审要求修改或启用强制复核时，验收通过后还须 Gemini 放行。
+
+与上轮三道无历史题相比，工程首轮通过从 3/3 降到 2/3。计入修订后，云端调用从 6 次降到 5 次，云端 token 从 28,452 降至 27,229（−4.30%）。本地另计至少 18,649 token。两版在同一组已知故障上均检出 7/7。
+
+在 macOS 或 Linux 源码目录完成依赖安装与构建，启动已安装 `qwen4:latest` 的 Ollama，登录 Codex 和 Gemini CLI 后执行下方命令。打开「智能体 → 扫描本机智能体 → 工程协作」。
+
+```sh
+AIHOOK_ENGINEERING_SPEC="$PWD/docs/engineering.example.json" npm start
+```
+
+**使用边界**　默认关闭。仅处理本机指定的可信 npm 工程。使用 [示例配置](engineering.example.json) 设置项目目录、任务、允许发送的文件行号范围（从 1 开始，含两端）、可修改文件和非空 Node 测试清单。路径相对服务启动目录解析。将现有测试契约列入 `files` 才会作为上下文发送。测试文件仅允许追加，JSX/TSX 需指定只读 `ui` 浏览器测试。设置 `alwaysAudit` 为 true 可强制 Gemini 复核。
+
+提交前检查源码预览并移除敏感内容。Codex 会收到指定源码和本地初稿，Gemini 按需收到源码、补丁及通过的检查名称。第二次确认后，在项目下创建 `.aihook-work-*`，复制 src、server、tests、public、包清单及常用 Vite、TypeScript、Playwright 配置。沿用上级目录依赖。执行 `npm run build`、`node --test` 和配置的 `npm run test:ui`。副本中的代码拥有本机用户权限，须信任项目脚本并审阅每处补丁。原项目不会自动合并。每次启动处理一份配置，重启清除内存状态，副本留在磁盘供检查。
+
+**对照方法**　复用 v0.16.0 的 A0/B0/C0 首轮数据，基线提交 `46a9aa2`。三题各实跑一次新工程模块，使用原目标、相同 Codex 和 Gemini 型号，补齐源码片段并沿用原有验收，未消耗额外费用重跑旧模型组。此次为模块级实测，界面审批另用模拟数据测试。两版首轮只比较工程门槛，不计模型意见票数。
+
+| Task / 任务 | Before cloud / 原云端 | First cloud / 首轮云端 | First local / 首轮本地 | First checks / 首轮验收 |
+|---|---:|---:|---:|---|
+| A · Scan UI / 跨文件 | 9,003 | 6,057 | ≥4,866 | UI ❌ |
+| B · Stale check-in / 缓存修复 | 9,081 | 5,106 | 3,801 | ✅ |
+| C · Rate limit tests / 测试补全 | 10,368 | 5,364 | 4,422 | ✅ |
+| Total / 小计 | 28,452 | 16,527 | ≥13,089 | 2/3 |
+| R · A revision / A 修订 | — | 10,702 | 5,560 | ✅ + Gemini |
+
+Qwen4 预审三份首稿均放行。A 的错误字段和文案与已有测试不一致，被浏览器拦截。补入只读断言后重新拟稿、修改、预审及验收，Gemini 通过。B、C 无需云端复核。首轮 3 次 Codex，修订再用 1 次 Codex 和 1 次 Gemini。9 次本地请求中首次拟稿因长度截断，未保存计数。已计 8 次本地请求，含修订合计至少 45,878 token（云端加本地）。跨模型 token 不能直接换算成金额。
+
+已知故障包括旧 A1 页签提示串用、模型消失、摘要变化、读取异常、错误取整、缺失星期校验与时间上限放宽。按故障计数，三条页签断言只算一个。检出来自可执行测试，不能推断模型独立检出率。每题一次，结果不能外推。
+
+[CLI + Ollama usage / 逐次用量](engineering-v0.17.0.csv)
+
 ### v0.16.0 按需复用与工程回归
 
 跨任务建议跳过已覆盖、明确排除及仅出现在代码块里的主题。每次最多选取一条通用检查点，默认不注入。模型列表为空和服务不可用有不同提示。模型报到复查失败会清除过期状态。

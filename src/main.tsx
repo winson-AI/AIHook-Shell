@@ -65,6 +65,7 @@ import { PreflightOptions, usePreflight } from './Preflight'
 import { Accounts, Library, Remove } from './Connections'
 import NetworkView from './Network'
 import LocalScan from './LocalScan'
+import Engineering from './Engineering'
 import Devices from './Devices'
 import Nearby, { CallPanel, NearbyEntry } from './Nearby'
 import { useNearby } from './useNearby'
@@ -870,6 +871,7 @@ function App() {
               save={switchTeam}
             />
           )}
+          {view === 'local' && data.engineeringEnabled && <Engineering />}
           {view === 'local' && (
             <LocalScan
               open={connect}

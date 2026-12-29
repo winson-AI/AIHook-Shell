@@ -1,0 +1,12 @@
+{
+  "project": ".",
+  "goal": "Add deterministic regression tests for Retry-After around leap days and dates exactly equal to the mocked clock. Append tests only.",
+  "files": {
+    "server/rate.mjs": [[1, 90]],
+    "server/rate.test.mjs": [[1, 145]]
+  },
+  "editable": ["server/rate.test.mjs"],
+  "tests": ["server/rate.test.mjs"],
+  "ui": [],
+  "alwaysAudit": false
+}

@@ -166,6 +166,7 @@ export type NearbyState =
       agent?: { id: string; name: string }
     }
 export type Snapshot = {
+  engineeringEnabled?: boolean
   nearby?: NearbyState
   lightModels?: { codex?: string; gemini?: string }
   preflightModel?: string

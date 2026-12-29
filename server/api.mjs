@@ -1,3 +1,4 @@
+import { engineeringSession } from './engineering.mjs'
 import { revisionLesson, transferLesson } from './lessons.mjs'
 import { receiptStore } from './receipt-store.mjs'
 import {
@@ -150,6 +151,9 @@ function filesFrom(input = []) {
 
 export function createApi({ directory = '.aihook', nearbyOptions, discovery = createDiscovery() } = {}) {
   mkdirSync(directory, { recursive: true, mode: 0o700 })
+  const engineering = process.env.AIHOOK_ENGINEERING_SPEC
+    ? engineeringSession(process.env.AIHOOK_ENGINEERING_SPEC)
+    : undefined
   const skillsPath = join(directory, 'skills.json')
   const skills = existsSync(skillsPath) ? read(skillsPath) : []
   const endpoints = [] // Only validated CLI aliases may be restored. Credentials are session-only.
@@ -895,6 +899,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         endpoints: endpoints.map(cleanEndpoint),
         lightModels: lightModels(),
         preflightModel: preflightModel(),
+        engineeringEnabled: !!engineering,
         skills,
         history,
         task: loadTask(url.searchParams.get('id')),
@@ -904,8 +909,20 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
         receiptStore: cache.state(),
         storageError: storageError || cache.state().notice,
       }
+    if (method === 'GET' && url.pathname === '/api/engineering' && engineering) return engineering.state()
     if (method === 'GET' && url.pathname === '/api/local') return discovery.state()
     check(method === 'POST', '仅支持 POST 请求')
+    if (url.pathname === '/api/engineering' && engineering) {
+      check(!running && !discovery.busy() && !closing, '请先等待当前任务完成或停止')
+      return engineering.submit(data, signal)
+    }
+    if (
+      engineering?.busy() &&
+      ['/api/tasks', '/api/resume', '/api/review-draft', '/api/local/ping', '/api/local/scan'].includes(
+        url.pathname,
+      )
+    )
+      throw Error('请先等待当前任务完成或停止')
     switch (url.pathname) {
       case '/api/local/scan':
         check(!running, '请在任务结束后扫描本机。')
@@ -1081,6 +1098,7 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
     handle,
     async close() {
       closing = true
+      await engineering?.close()
       cache.close()
       running?.controller.abort()
       await running?.promise

@@ -151,6 +151,38 @@ Choose **Receipt lifetime** on the confirmation screen when shared caching is on
 - When `task.canReviewDraft` is true, POST `{"id":"approved-task-id","text":"complete proposed draft","force":false}` to `/api/review-plan`. Its `mode` is `reuse`, `delta`, `full` or `blocked`. The `calls` field gives the expected call count. Refresh the preview after edits.
 - Send the same ID and text with `expectedMode` and optional `force`, `callBudget` and `tokenBudget` to `/api/review-draft`. The server recomputes the plan and refuses scope changes. Inspect the new task's `reviewAction`, `receipt`, `requests` and `usage`. For a composite receipt, `votes` belong to the original review and `change.vote` covers only the edit.
 
+### v0.17.0 Local drafting and mandatory engineering checks
+
+Ollama Qwen4 drafts a plan and prechecks the Codex patch. After you inspect the edits, AIHook builds and tests a separate project copy. A failed check blocks acceptance. Gemini must also approve after green checks if multiple production files changed, local review requested changes or mandatory audit is enabled.
+
+First-patch acceptance fell from 3/3 to 2/3 on the previous three no-history tasks. Including revision, cloud calls fell from 6 to 5 and cloud tokens from 28,452 to 27,229 (−4.30%). Local inference added at least 18,649 tokens. Both versions detected 7/7 known faults on replay.
+
+On macOS or Linux, install dependencies and build from source. Start Ollama with `qwen4:latest` installed and sign in to Codex and Gemini CLI. Run the command below, then open Agents → local scan → Engineering.
+
+```sh
+AIHOOK_ENGINEERING_SPEC="$PWD/docs/engineering.example.json" npm start
+```
+
+**Scope**　Disabled by default. Use a trusted local npm project. The [example spec](engineering.example.json) sets the project, goal, permitted source ranges (inclusive, one-based), editable files and mandatory Node tests. Relative paths resolve from the server working directory. Include test contracts in `files` to send them as context. Tests allow appends only. JSX/TSX requires read-only `ui` tests. Set `alwaysAudit` to true to require Gemini.
+
+Remove secrets before sending. Codex receives the selected source and plan. Gemini receives source, edits and passed check names when needed. The second confirmation creates `.aihook-work-*` inside the project, copying src, server, tests, public, package files and common TypeScript, Vite and Playwright configs. Parent dependencies are reused. AIHook runs `npm run build`, `node --test` and configured `npm run test:ui` checks. Scripts run with your user privileges. Trust the project and inspect every edit. There is no automatic merge. One spec per launch. Restart clears in-memory state and leaves the copy on disk.
+
+**Comparison**　The baseline is the recorded v0.16.0 A0/B0/C0 first round on commit `46a9aa2`. The new module ran each goal once with the same CLI models, expanded source excerpts and original checks. Old cloud calls were not repeated. The live benchmark used the module directly. UI approval was tested separately using fixtures. First-pass acceptance counts engineering checks independently of reviewer votes.
+
+| Task / 任务 | Before cloud / 原云端 | First cloud / 首轮云端 | First local / 首轮本地 | First checks / 首轮验收 |
+|---|---:|---:|---:|---|
+| A · Scan UI / 跨文件 | 9,003 | 6,057 | ≥4,866 | UI ❌ |
+| B · Stale check-in / 缓存修复 | 9,081 | 5,106 | 3,801 | ✅ |
+| C · Rate limit tests / 测试补全 | 10,368 | 5,364 | 4,422 | ✅ |
+| Total / 小计 | 28,452 | 16,527 | ≥13,089 | 2/3 |
+| R · A revision / A 修订 | — | 10,702 | 5,560 | ✅ + Gemini |
+
+Qwen4 passed all three first drafts. Browser checks blocked A because the error field and copy diverged from the existing contract. A new run with read-only assertions passed all checks and Gemini review. B and C skipped Gemini. Three initial Codex calls plus one Codex and one Gemini call for revision. Nine local requests included a truncated initial plan with no retained counters. Eight were measured. Combined measured usage was at least 45,878 tokens including revision. Token counts across models do not represent a monetary cost.
+
+Faults included A1 leaking model feedback to a different tab, three stale readiness cases (missing model, changed digest, failed read) and three mutations (rounding, weekday and time limit). Three UI assertions count as one fault. Detection reflects executable checks, not independent model accuracy. One trial per task limits generalization.
+
+[CLI + Ollama usage / 逐次用量](engineering-v0.17.0.csv)
+
 ### v0.16.0 On-demand lessons and engineering regression
 
 Cross-task suggestions skip covered, excluded and code-only topics. Select at most one generic check. Nothing is added by default. The model tab distinguishes empty results from service failures. Failed check-ins clear stale readiness.

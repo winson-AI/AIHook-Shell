@@ -1,6 +1,6 @@
 # AIHook Shell · 一个任务，六种视角
 
-[English](README.en.md) · [AIHook Shell 首页](../README.md) · **[下载 v0.16.0](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.16.0)**
+[English](README.en.md) · [AIHook Shell 首页](../README.md) · **[下载 v0.17.0](https://github.com/winson-AI/AIHook-Shell/releases/tag/v0.17.0)**
 
 **播放两分钟宣传片** · 普通话旁白 · 中文字幕 · 720p
 

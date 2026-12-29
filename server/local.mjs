@@ -242,7 +242,7 @@ function safeFile(path) {
   }
 }
 
-async function ollama(resource, signal, data) {
+export async function ollama(resource, signal, data) {
   const abort = AbortSignal.timeout(data ? 120000 : 2500)
   const response = await fetch('http://127.0.0.1:11434/api/' + resource, {
     signal: signal ? AbortSignal.any([abort, signal]) : abort,
@@ -299,7 +299,7 @@ const modelInfo = (m) => ({
   version: (m.size / 2 ** 30).toFixed(1) + ' GiB',
   detail: 'Ollama · 127.0.0.1:11434 · ' + (m.details?.quantization_level || '本机权重'),
 })
-function chatAnswer(data, onUsage) {
+export function chatAnswer(data, onUsage) {
   const answer = data.message?.content
   if (typeof answer === 'string' && quotaDiagnostic(answer)) throw Error(quotaMessage)
   if (data.done_reason === 'length') throw Error('本机模型输出已截断')
