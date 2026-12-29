@@ -151,6 +151,37 @@ Choose **Receipt lifetime** on the confirmation screen when shared caching is on
 - When `task.canReviewDraft` is true, POST `{"id":"approved-task-id","text":"complete proposed draft","force":false}` to `/api/review-plan`. Its `mode` is `reuse`, `delta`, `full` or `blocked`. The `calls` field gives the expected call count. Refresh the preview after edits.
 - Send the same ID and text with `expectedMode` and optional `force`, `callBudget` and `tokenBudget` to `/api/review-draft`. The server recomputes the plan and refuses scope changes. Inspect the new task's `reviewAction`, `receipt`, `requests` and `usage`. For a composite receipt, `votes` belong to the original review and `change.vote` covers only the edit.
 
+### v0.19.0 Workflow settings
+
+Open Workflow and choose Team, Engineering or Overview. Team and Overview work without an engineering spec. Start with the [example](engineering.example.json), then choose a local model, editor and reviewer under Engineering → Roles and models. Inspect the source and assignments before submitting. Routes lock on submission.
+
+| Scope | Available settings |
+|---|---|
+| Devices | Pair viewers for status and notes. Nearby lets you select a shared model. Engineering execution and approval stay on the desktop. |
+| Team | Connections and Roles manage members, roles, independent reviewers, CLIs and provider connections. |
+| Engineering | The host sets allowed models in routing. Set editor to codex or gemini. The other CLI handles cross-review. The ollama list requires local weights. Omitted codex and gemini lists use host standard and light settings or CLI defaults. Host-required review cannot be disabled. |
+
+Optional host configuration fragment. Select models installed locally or available to your account.
+
+```json
+{
+  "routing": {
+    "editor": "codex",
+    "ollama": ["qwen4:latest", "gemma4:latest"],
+    "codex": ["gpt-6.3-astra", "gpt-6-luna"],
+    "gemini": ["gemini-3.1-flash-lite"]
+  }
+}
+```
+
+**Live GUI run**　A test appended to `server/rate.test.mjs` covered leap days, date normalization and time boundaries. Build, Node tests and required Gemini cross-review passed in the project copy. Two Qwen4 calls used 7,915 tokens. Codex used 6,569 and Gemini 5,848, totaling 12,417 cloud tokens including cached input. Correction was skipped. A separate replay used the four corrections from v0.18.0. Role reversal used offline test doubles.
+
+This panel replays the recorded run. Counters update after each response. Team estimates show ≈ and incomplete engineering totals show ≥. Ollama is counted locally and other providers under cloud.
+
+![AIHook Shell](live-workflow.en.png)
+
+[Token CSV](engineering-v0.19.0.csv)
+
 ### v0.18.0 Extract interface contracts from tests
 
 Enable `"autoContracts": true` in an engineering spec to preview relevant assertions, table-driven examples, fields and UI copy from selected Node and browser tests with source lines. Local Qwen4 prechecks the patch and can select one bounded correction pass followed by another review. Human approval, builds, tests and conditional cross-review still apply.

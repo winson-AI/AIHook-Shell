@@ -1,0 +1,5 @@
+stage,model,location,input,cached_input,output,total
+draft,qwen4:latest,local,3693,0,152,3845
+synthesis,gpt-6.3-astra,cloud,6337,2304,232,6569
+precheck,qwen4:latest,local,3977,0,93,4070
+audit,gemini-3.1-flash-lite,cloud,4312,0,1536,5848

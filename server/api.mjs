@@ -736,7 +736,12 @@ export function createApi({ directory = '.aihook', nearbyOptions, discovery = cr
             : undefined,
         record({ id, ...row }, { key }, text) {
           if (!checkpoint) {
-            task.requests.push({ name: lookup(pool, id).name, ...row })
+            const endpoint = lookup(pool, id)
+            task.requests.push({
+              name: endpoint.name,
+              ...row,
+              ...(endpoint.kind === 'ollama' && { tier: 'local' }),
+            })
             return
           }
           if (task.status !== 'running') return

@@ -143,6 +143,37 @@ API 通过 `/api/tasks` 添加以下字段。启用预审后，`autoRules` 默�
 - 当 `task.canReviewDraft` 为真，向 `/api/review-plan` 提交 `{"id":"已通过任务编号","text":"完整待复核正文","force":false}`。返回的 `mode` 为 `reuse`、`delta`、`full` 或 `blocked`，`calls` 说明预计调用数。修改后需重新预览。
 - 确认后，把相同正文和编号、`expectedMode` 及可选的 `force`、`callBudget` 和 `tokenBudget` 发给 `/api/review-draft`。服务端重新判定范围，不一致时拒绝。查看新任务的 `reviewAction`、`receipt`、`requests` 和 `usage`。组合凭证的 `votes` 指向原双审，`change.vote` 只覆盖改动。
 
+### v0.19.0 工作流程配置
+
+从顶栏「工作流程」切换团队、工程或全图。未配置工程时仍可查看团队与原图。用 [工程示例](engineering.example.json) 启动后，在「工程 → 分工与模型」选择本机模型、修改者和审计模型。发送前检查源码和配置，提交后锁定。
+
+| 范围 | 可配置内容 |
+|---|---|
+| 设备 | 「设备互联」可配对查看进度、留言。「附近通话」可选共享模型。工程执行和审批留在桌面。 |
+| 团队 | 「连接」「团队编排」配置成员、角色、独立审计员、CLI 与服务商连接。 |
+| 工程 | 主机在 JSON 的 routing 中设置允许的模型。editor 为 codex 或 gemini，另一方自动承担交叉审计。ollama 列表只接受本机权重。codex 和 gemini 列表省略时使用主机标准和轻量模型设置，未设置时使用 CLI 默认值。主机强制审计不能在界面关闭。 |
+
+以下是可选的主机配置片段。按实际安装和账号可用模型更换名称。
+
+```json
+{
+  "routing": {
+    "editor": "codex",
+    "ollama": ["qwen4:latest", "gemma4:latest"],
+    "codex": ["gpt-6.3-astra", "gpt-6-luna"],
+    "gemini": ["gemini-3.1-flash-lite"]
+  }
+}
+```
+
+**真实 GUI 实测**　向 `server/rate.test.mjs` 追加闰日、日期归一化和时间边界断言。独立副本构建及 Node 测试通过，强制 Gemini 审计通过。Qwen4 两次合计 7,915 token，Codex 6,569，Gemini 5,848，云端合计 12,417，缓存输入已计入。此任务跳过纠错。纠错显示另用 v0.18.0 的四处替换记录回放，角色互换另用离线替身测试。
+
+下图以实测记录回放。用量在每次请求返回后更新。团队视图以 ≈ 标出估算，工程视图以 ≥ 标出部分计数缺失。本地指 Ollama，其他提供商归入云端。
+
+![AIHook Shell](live-workflow.png)
+
+[Token CSV](engineering-v0.19.0.csv)
+
 ### v0.18.0 从测试提取接口契约
 
 在工程配置中启用 `"autoContracts": true`，工作台从指定的 Node 和浏览器测试中提取相关断言、表格用例、字段与提示文案。发送前可预览来源和行号。Qwen4 在本机预审，发现不一致时最多做一轮受限替换与复查。运行补丁仍须人工确认，编译、测试和按需交叉审计保持生效。

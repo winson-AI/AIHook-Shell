@@ -7,6 +7,7 @@ import { useMemo, useState, useRef, useEffect, useCallback } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowUp,
+  Workflow as FlowIcon,
   Blocks,
   Boxes,
   ChevronDown,
@@ -66,6 +67,7 @@ import { Accounts, Library, Remove } from './Connections'
 import NetworkView from './Network'
 import LocalScan from './LocalScan'
 import Engineering from './Engineering'
+import { Workflow } from './Workflow'
 import Devices from './Devices'
 import Nearby, { CallPanel, NearbyEntry } from './Nearby'
 import { useNearby } from './useNearby'
@@ -523,6 +525,15 @@ function App() {
           <ChevronDown />
         </button>
         <div className="top-actions">
+          <button
+            className="flow-open"
+            onClick={() => setView('workflow')}
+            aria-label={tr('工作流程', 'Workflow')}
+            title={tr('工作流程', 'Workflow')}
+          >
+            <FlowIcon size={17} />
+            <span>{tr('工作流程', 'Workflow')}</span>
+          </button>
           <LanguagePicker compact />
           <button
             className={'icon near-open' + (data.nearby?.active ? ' online' : '')}
@@ -846,8 +857,11 @@ function App() {
             if (view === 'nearby') phone.client?.end()
             close()
           }}
-          wide={['activity', 'team', 'detail', 'local', 'editReview'].includes(view)}
+          wide={['workflow', 'activity', 'team', 'detail', 'local', 'editReview'].includes(view)}
         >
+          {view === 'workflow' && (
+            <Workflow navigate={setView} task={task} team={team} engineering={!!data.engineeringEnabled} />
+          )}
           {view === 'mode' && (
             <ModePanel mode={mode} count={liveEndpoints.length} change={changeMode} connect={connect} />
           )}

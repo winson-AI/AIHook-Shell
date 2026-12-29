@@ -81,6 +81,7 @@ export function Logo({ name, size = 24, tile = false }: { name: string; size?: n
 }
 const panels = () =>
   ({
+    workflow: [Network, tr('工作流程', 'Workflow')],
     team: [Users, tr('团队编排', 'Team')],
     local: [ScanLine, tr('本机智能体', 'Local agents')],
     accounts: [Bot, tr('智能体连接', 'Agent connections')],
@@ -121,6 +122,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
+      data-view={view}
       className={wide ? 'dialog wide' : 'dialog'}
       onCancel={(e) => {
         e.preventDefault()

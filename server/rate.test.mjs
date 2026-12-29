@@ -134,3 +134,13 @@ test('daily quota takes precedence over temporary rate limits', (t) => {
   assert.equal(rateLimit(message), undefined)
   assert.equal(rateLimit({ error: { type: 'rate_limit_error', message } }), undefined)
 })
+
+test('Retry-After validates leap days, weekdays and the exact future boundary', (t) => {
+  t.mock.method(Date, 'now', () => now)
+  assert.equal(retryAt('Tue, 01 Dec 2026 00:00:00 GMT'), undefined)
+  assert.equal(retryAt('Tue, 01 Dec 2026 00:00:01 GMT'), now + 1000)
+  assert.equal(retryAt('Tue, 29 Feb 2028 00:00:00 GMT'), Date.UTC(2028, 1, 29))
+  assert.equal(retryAt('Wed, 29 Feb 2028 00:00:00 GMT'), undefined)
+  // Date.parse normalizes this invalid leap day to Monday, 1 March 2027.
+  assert.equal(retryAt('Mon, 29 Feb 2027 00:00:00 GMT'), undefined)
+})

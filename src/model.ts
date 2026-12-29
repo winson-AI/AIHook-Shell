@@ -3,6 +3,7 @@ export type Mode = 'live' | 'demo'
 export type Discussion = 'shared' | 'focused'
 export type AuditMode = 'adaptive' | 'full'
 export type View =
+  | 'workflow'
   | 'team'
   | 'accounts'
   | 'local'

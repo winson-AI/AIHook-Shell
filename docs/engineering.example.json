@@ -1,13 +1,34 @@
 {
   "project": ".",
-  "goal": "Add deterministic regression tests for Retry-After around leap days and dates exactly equal to the mocked clock. Append tests only.",
+  "goal": "Add deterministic tests for Retry-After handling of whitespace and malformed time zones. Append tests only.",
   "files": {
-    "server/rate.mjs": [[1, 90]],
-    "server/rate.test.mjs": [[1, 145]]
+    "server/rate.mjs": [
+      [
+        1,
+        90
+      ]
+    ],
+    "server/rate.test.mjs": [
+      [
+        1,
+        145
+      ]
+    ]
   },
-  "editable": ["server/rate.test.mjs"],
-  "tests": ["server/rate.test.mjs"],
+  "editable": [
+    "server/rate.test.mjs"
+  ],
+  "tests": [
+    "server/rate.test.mjs"
+  ],
   "ui": [],
   "autoContracts": true,
-  "alwaysAudit": false
+  "alwaysAudit": false,
+  "routing": {
+    "editor": "codex",
+    "ollama": [
+      "qwen4:latest",
+      "gemma4:latest"
+    ]
+  }
 }

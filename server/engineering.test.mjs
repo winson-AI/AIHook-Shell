@@ -174,3 +174,53 @@ test('host opts into contract preview; one constrained local correction before a
   assert.match(job.edits[0].text, /syncIssue/)
   assert.equal(job.corrections.length, 1)
 })
+
+test('host model choices bind both CLI roles and local checks, missing metering stays unknown', async (t) => {
+  const { spec, put } = fixture(t)
+  spec.routing = {
+    ollama: ['example:1', 'example:2'],
+    codex: ['model-a', 'model-b'],
+    gemini: ['gemini-example'],
+  }
+  spec.alwaysAudit = true
+  put('route.json', JSON.stringify(spec))
+  const calls = []
+  const newSession = () =>
+    engineeringSession(join(spec.project, 'route.json'), {
+      discovery: { preflightBinding: async (model) => ({ model, digest: 'local' }) },
+      request: async (_, signal, data) => {
+        calls.push(data.model)
+        return {
+          done: true,
+          message: {
+            content: JSON.stringify(
+              data.format.properties.draft ? { draft: 'plan' } : { verdict: 'pass', reason: 'ok' },
+            ),
+          },
+          prompt_eval_count: 5,
+          eval_count: 4,
+        }
+      },
+      cli: async ({ model }, { route }) => {
+        calls.push([model, route.model])
+        return JSON.stringify(model === 'gemini' ? [edit] : { verdict: 'pass', reason: 'checked' })
+      },
+    })
+  const submit = (s, action, routing) =>
+    s.submit({ action, id: s.state().id, approved: true, routing }, new AbortController().signal)
+  for (const bad of [{ editor: 'arbitrary' }, { ollama: 'other' }, { codex: '--help' }])
+    await assert.rejects(submit(newSession(), 'propose', bad))
+  assert.deepEqual(calls, [])
+  const s = newSession()
+  const j = await submit(s, 'propose', {
+    editor: 'gemini',
+    ollama: 'example:2',
+    codex: 'model-b',
+    alwaysAudit: false,
+  })
+  assert(j.audit)
+  assert(j.usage[1].unreported)
+  await assert.rejects(submit(s, 'verify', { editor: 'codex' }))
+  assert.equal((await submit(s, 'verify')).phase, 'accepted')
+  assert.deepEqual(calls, ['example:2', ['gemini', 'gemini-example'], 'example:2', ['codex', 'model-b']])
+})
